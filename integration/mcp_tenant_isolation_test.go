@@ -323,23 +323,23 @@ type isoFixture struct {
 
 // isoRow is what PostgreSQL stored for one node_history row.
 type isoRow struct {
-	tenantUUID, hostname, clusterID, eventType string
-	breakfixID                                 int
-	occurredAt                                 time.Time
-	tags                                       map[string]string
+	tenantUUID, hostname, eventType string
+	breakfixID                      int
+	occurredAt                      time.Time
+	tags                            map[string]string
 }
 
 // loadIsoRows reads back every seeded row.
 func loadIsoRows(t *testing.T, pool *pgxpool.Pool) map[int]isoRow {
 	t.Helper()
-	rows, err := pool.Query(t.Context(), `SELECT id, breakfix_id, tenant_uuid::text, hostname, cluster_id, event_type::text, tags, occurred_at FROM node_history`)
+	rows, err := pool.Query(t.Context(), `SELECT id, breakfix_id, tenant_uuid::text, hostname, event_type::text, tags, occurred_at FROM node_history`)
 	if err != nil {
 		t.Fatalf("read seeded rows: %v", err)
 	}
 	out := map[int]isoRow{}
 	var id int
 	var row isoRow
-	if _, err := pgx.ForEachRow(rows, []any{&id, &row.breakfixID, &row.tenantUUID, &row.hostname, &row.clusterID, &row.eventType, &row.tags, &row.occurredAt}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &row.breakfixID, &row.tenantUUID, &row.hostname, &row.eventType, &row.tags, &row.occurredAt}, func() error {
 		out[id] = row
 		row.tags = nil
 		return nil
@@ -560,18 +560,17 @@ func (fx *isoFixture) requirePreconditions(t *testing.T, tm *tenantmanager.Tenan
 			}
 		}
 
-		// Count only rows the tools can read: this tenant, this cluster,
-		// inside the shared window.
+		// Count this tenant's rows inside the shared window.
 		for _, node := range isoNodes {
 			data := tn.nodes[node]
 			var entered, exited, foreign int
 			err = pool.QueryRow(ctx, `SELECT
-				COUNT(*) FILTER (WHERE event_type = 'ENTERED_BREAKFIX' AND tags->>'tenant_marker' = $4 AND tags->>'triage_class' = $5),
-				COUNT(*) FILTER (WHERE event_type = 'EXITED_BREAKFIX' AND tags->>'tenant_marker' = $4),
-				COUNT(*) FILTER (WHERE tags->>'tenant_marker' IS DISTINCT FROM $4)
+				COUNT(*) FILTER (WHERE event_type = 'ENTERED_BREAKFIX' AND tags->>'tenant_marker' = $3 AND tags->>'triage_class' = $4),
+				COUNT(*) FILTER (WHERE event_type = 'EXITED_BREAKFIX' AND tags->>'tenant_marker' = $3),
+				COUNT(*) FILTER (WHERE tags->>'tenant_marker' IS DISTINCT FROM $3)
 				FROM node_history
-				WHERE tenant_uuid = $1 AND hostname = $2 AND cluster_id = $3 AND occurred_at BETWEEN $6 AND $7`,
-				tn.uuid, node, isoCluster, data.marker, data.triageClass, fx.now.Add(-isoWindow), fx.now).Scan(&entered, &exited, &foreign)
+				WHERE tenant_uuid = $1 AND hostname = $2 AND occurred_at BETWEEN $5 AND $6`,
+				tn.uuid, node, data.marker, data.triageClass, fx.now.Add(-isoWindow), fx.now).Scan(&entered, &exited, &foreign)
 			if err != nil {
 				t.Fatalf("fixture precondition: count %s rows for %s: %v", tn.id, node, err)
 			}
@@ -593,8 +592,8 @@ func (fx *isoFixture) requirePreconditions(t *testing.T, tm *tenantmanager.Tenan
 			COUNT(*) FILTER (WHERE tenant_uuid = $1 AND hostname = $2 AND event_type = 'ENTERED_BREAKFIX'),
 			COUNT(*) FILTER (WHERE tenant_uuid = $1 AND hostname = $2 AND event_type = 'DIAGNOSED'),
 			COUNT(*) FILTER (WHERE tags->>'serial_number' = $3 AND event_type = 'ENTERED_BREAKFIX')
-			FROM node_history WHERE cluster_id = $4 AND occurred_at >= $5`,
-			tn.uuid, isoQANode, isoQASerial, isoCluster, fx.now.Add(-isoWindow)).Scan(&qaEntered, &qaDiagnosed, &qaSerialFailures)
+			FROM node_history WHERE occurred_at >= $4`,
+			tn.uuid, isoQANode, isoQASerial, fx.now.Add(-isoWindow)).Scan(&qaEntered, &qaDiagnosed, &qaSerialFailures)
 		if err != nil {
 			t.Fatalf("fixture precondition: count %s %s rows: %v", tn.id, isoQANode, err)
 		}
@@ -877,7 +876,7 @@ func (c *isoClient) result(resp isoResponse, id int, out any) {
 // call runs a tool that must succeed, decodes its JSON text into out and
 // returns the text. Every failure detail of a decoded history result must be
 // a row PostgreSQL stored for the allowed tenant under the same row ID,
-// breakfix ID, host, cluster, event type and tags, with the tenant's
+// breakfix ID, host, event type and tags, with the tenant's
 // workflow and run IDs.
 func (c *isoClient) call(tool string, args map[string]any, out any) string {
 	c.t.Helper()
@@ -903,7 +902,7 @@ func (c *isoClient) call(tool string, args map[string]any, out any) string {
 	for _, detail := range details {
 		row, stored := c.fx.rows[detail.ID]
 		if c.allowed == nil || !stored || row.tenantUUID != c.allowed.uuid.String() || row.breakfixID != detail.BreakfixID ||
-			row.hostname != detail.Hostname || row.clusterID != detail.ClusterID || row.eventType != detail.EventType ||
+			row.hostname != detail.Hostname || row.eventType != detail.EventType ||
 			row.occurredAt.UTC().Format(time.RFC3339) != detail.OccurredAt ||
 			!maps.Equal(row.tags, detail.Tags) || row.tags["triage_class"] != detail.TriageClass || row.tags["reason"] != detail.Reason ||
 			detail.WorkflowID != c.allowed.workflowID() || detail.RunID != c.allowed.runID() {

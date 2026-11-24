@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/neilotoole/slogt"
@@ -164,8 +165,7 @@ func TestDynamicTenantRoutingAnswersColdSessionWithoutBuilding(t *testing.T) {
 	}
 }
 
-// startHeldInitialize waits for the build probe or reports an early response.
-func startHeldInitialize(t *testing.T, resolve router.TenantMuxResolver, configTOML string, probe *routingTestProbe) (<-chan *httptest.ResponseRecorder, func()) {
+func startInitialize(t *testing.T, resolve router.TenantMuxResolver, configTOML string) <-chan *httptest.ResponseRecorder {
 	t.Helper()
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
@@ -180,6 +180,13 @@ func startHeldInitialize(t *testing.T, resolve router.TenantMuxResolver, configT
 		mux.ServeHTTP(rec, r)
 		done <- rec
 	}()
+	return done
+}
+
+// startHeldInitialize waits for the build probe or reports an early response.
+func startHeldInitialize(t *testing.T, resolve router.TenantMuxResolver, configTOML string, probe *routingTestProbe) (<-chan *httptest.ResponseRecorder, func()) {
+	t.Helper()
+	done := startInitialize(t, resolve, configTOML)
 	release := sync.OnceFunc(func() { close(probe.release) })
 	t.Cleanup(release)
 	select {
@@ -214,10 +221,25 @@ func TestDynamicTenantRoutingKeepsNewerConfigOverStaleBuild(t *testing.T) {
 	stale, release := startHeldInitialize(t, resolve, first.ConfigTOML, probe)
 
 	second := getter.set(2, "second")
-	session := initializeSession(t, resolve, second.ConfigTOML)
+	newer := startInitialize(t, resolve, second.ConfigTOML)
+	var session string
+	select {
+	case rec := <-newer:
+		if rec != nil && rec.Code == http.StatusOK {
+			session = rec.Header().Get(mcpSessionHeader)
+		}
+	case <-time.After(5 * time.Second):
+		release()
+		<-stale
+		<-newer
+		t.Fatal("newer initialize waited for the held build")
+	}
 
 	release()
 	wantRefusedInitialize(t, <-stale)
+	if session == "" {
+		t.Fatal("newer initialize did not establish a session before release")
+	}
 	if rec := serveRouted(t, resolve, routingTestRequest(second.ConfigTOML, routingTestInitialized, session)); rec.Code != http.StatusAccepted {
 		t.Fatalf("newer session after stale build = %d %q, want 202", rec.Code, rec.Body.String())
 	}
@@ -244,4 +266,24 @@ func TestDynamicTenantRoutingRefusesInitializeWhenConfigChangesDuringBuild(t *te
 	if rec := serveRouted(t, resolve, routingTestRequest(second.ConfigTOML, routingTestInitialized, session)); rec.Code != http.StatusAccepted {
 		t.Fatalf("session on the active config = %d %q, want 202", rec.Code, rec.Body.String())
 	}
+}
+
+func TestDynamicTenantRoutingRefusesRetiredHandlerAtSessionAdmission(t *testing.T) {
+	t.Parallel()
+	getter := &routingTestGetter{}
+	first := getter.set(1, "first")
+	cache := newDynamicMuxCache(slogt.New(t), getter, NoopModuleInfra(), WithAdditionalModuleSpec((&routingTestProbe{}).spec()))
+	r := routingTestRequest(first.ConfigTOML, routingTestInitialize, "")
+	entry, err := cache.entry(r.Context(), "tenant-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Roll over inside the cached handler, after dispatch but before the SDK
+	// admits the session. No other request observes the replacement for us.
+	handler := entry.mcp
+	entry.mcp = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		getter.set(2, "second")
+		handler.ServeHTTP(w, r)
+	})
+	wantRefusedInitialize(t, serveRouted(t, cache.resolver(), r))
 }

@@ -1734,7 +1734,7 @@ func TestModule_RecidivistSummaryStableID(t *testing.T) {
 	breakfixID := 0
 	entry := func(host string, at time.Time, tags map[string]string) *history.NodeHistory {
 		breakfixID++
-		return &history.NodeHistory{CreatedAt: at, OccurredAt: at, Hostname: host, ClusterID: "c1", WorkflowID: "wf", BreakfixID: breakfixID, EventType: history.ENTERED_BREAKFIX, Tags: tags}
+		return &history.NodeHistory{CreatedAt: at, OccurredAt: at, Hostname: host, WorkflowID: "wf", BreakfixID: breakfixID, EventType: history.ENTERED_BREAKFIX, Tags: tags}
 	}
 	serial := func(s string) map[string]string { return map[string]string{"serial_number": s} }
 	if err := mod.historyModule.BatchInsert(ctx, []*history.NodeHistory{
@@ -1769,7 +1769,7 @@ func TestModule_RecidivistSummaryStableID(t *testing.T) {
 		{"serial resolves as of the summary end", CheckRecidivistInput{Hostname: "host-r", StableIDField: "serial_number"}, "serial_number", "OLD", 3, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.input.ClusterID, tc.input.SameClassCountThreshold, tc.input.Now = "c1", -1, now
+			tc.input.SameClassCountThreshold, tc.input.Now = -1, now
 			got, err := mod.RecidivistSummary(ctx, tc.input)
 			if err != nil {
 				t.Fatalf("RecidivistSummary: %v", err)
@@ -1782,7 +1782,7 @@ func TestModule_RecidivistSummaryStableID(t *testing.T) {
 	}
 
 	t.Run("live check keeps its pattern match", func(t *testing.T) {
-		args, err := mod.syncArgs(CheckRecidivistInput{ClusterID: "c1", Hostname: "host-a", StableIDField: "serial_number", DatacenterNodeID: "SN_1%", SameClassCountThreshold: -1, Now: now})
+		args, err := mod.syncArgs(CheckRecidivistInput{Hostname: "host-a", StableIDField: "serial_number", DatacenterNodeID: "SN_1%", SameClassCountThreshold: -1, Now: now})
 		if err != nil {
 			t.Fatalf("syncArgs: %v", err)
 		}
@@ -1798,7 +1798,7 @@ func TestModule_RecidivistSummaryStableID(t *testing.T) {
 	t.Run("stable ID lookup failure fails the summary", func(t *testing.T) {
 		failed, cancel := context.WithCancel(ctx)
 		cancel()
-		_, err := mod.RecidivistSummary(failed, CheckRecidivistInput{ClusterID: "c1", Hostname: "host-a", StableIDField: "serial_number", SameClassCountThreshold: -1, Now: now})
+		_, err := mod.RecidivistSummary(failed, CheckRecidivistInput{Hostname: "host-a", StableIDField: "serial_number", SameClassCountThreshold: -1, Now: now})
 		if err == nil || !strings.Contains(err.Error(), "failed to query for stable ID") {
 			t.Fatalf("RecidivistSummary error = %v, want the stable ID lookup failure", err)
 		}

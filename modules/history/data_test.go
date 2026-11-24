@@ -497,7 +497,7 @@ func TestHistory_QueryExactTags(t *testing.T) {
 	}
 	var records []*NodeHistory
 	for host, serial := range serials {
-		records = append(records, &NodeHistory{Hostname: host, ClusterID: "cluster-1", EventType: DIAGNOSED, OccurredAt: baseTime, Tags: map[string]string{"serial_number": serial}})
+		records = append(records, &NodeHistory{Hostname: host, EventType: DIAGNOSED, OccurredAt: baseTime, Tags: map[string]string{"serial_number": serial}})
 	}
 	if err := mod.BatchInsert(ctx, records); err != nil {
 		t.Fatalf("seed: %v", err)

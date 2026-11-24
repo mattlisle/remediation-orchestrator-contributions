@@ -54,8 +54,8 @@ func NewCachedDynamicHTTPMuxBuilder(logger *slog.Logger, getter DynamicConfigGet
 }
 
 // NewDynamicTenantRouting is NewTenantMuxResolver over NewCachedDynamicHTTPMuxBuilder,
-// with MCP routes authorized before the tenant's mux is built, so a caller
-// without mcp:read cannot make the server construct a tenant's modules.
+// with MCP routes authorized before the gate builds the tenant's HTTP mux.
+// Request-context setup can build the tenant's UI registry earlier.
 //
 // A request's tenant is the one its request context selected and authorized,
 // read again by that tenant's UUID: a tenant ID may spell another tenant's
@@ -65,15 +65,17 @@ func NewCachedDynamicHTTPMuxBuilder(logger *slog.Logger, getter DynamicConfigGet
 // active is refused with 503 before any mux is built or served for it. An MCP
 // request naming a session is served only by the cached handler of the active
 // config, which holds the sessions; with none cached it gets the MCP SDK's
-// unknown-session response without building the tenant's modules. An
-// initialize is served only by a cached handler whose config is still active
-// after any build it waited for, and is refused with 503 rather than minting
-// a session nothing would route to again.
+// unknown-session response without building the tenant's modules. A config
+// replaced during a build or before the SDK admits a new session gets 503.
 func NewDynamicTenantRouting(logger *slog.Logger, getter DynamicConfigGetter, infra ModuleInfra, opts ...DynamicDefinitionOption) (router.TenantMuxResolver, DynamicMaintenanceModeSetterLookup) {
 	c := newDynamicMuxCache(logger, getter, infra, opts...)
+	return c.resolver(), c.setterLookup
+}
+
+func (c *dynamicMuxCache) resolver() router.TenantMuxResolver {
 	tenantMux := NewTenantMuxResolver(c.muxBuilder)
 
-	authorizer := infra.Authorizer
+	authorizer := c.infra.Authorizer
 	if authorizer == nil {
 		authorizer = authz.NewAllowAllAuthorizer()
 	}
@@ -87,7 +89,7 @@ func NewDynamicTenantRouting(logger *slog.Logger, getter DynamicConfigGetter, in
 		ctx, tenantID := r.Context(), router.TenantValueFromRequest(r)
 		version, snapshot, err := c.snapshot(ctx, tenantID)
 		if err != nil {
-			logger.Error("failed to resolve tenant HTTP mux", "method", r.Method, "path", r.URL.Path, "error", err)
+			c.logger.Error("failed to resolve tenant HTTP mux", "method", r.Method, "path", r.URL.Path, "error", err)
 			htmlutil.WriteInternalServerError(w, r, "tenant route unavailable")
 			return
 		}
@@ -95,49 +97,49 @@ func NewDynamicTenantRouting(logger *slog.Logger, getter DynamicConfigGetter, in
 			htmlutil.WriteServiceUnavailable(w, r, "tenant configuration changed; retry the request")
 			return
 		}
-		if entry := version.entry.Load(); entry != nil {
+		entry := version.entry.Load()
+		if entry == nil {
+			if r.Header.Get(mcpSessionHeader) != "" {
+				unknownSession.ServeHTTP(w, r)
+				return
+			}
+			if snapshot.IsZero() {
+				// An uncached handler's sessions are unreachable after this request.
+				htmlutil.WriteServiceUnavailable(w, r, "tenant configuration has no stable identity; MCP is unavailable")
+				return
+			}
+			entry, err = c.build(ctx, tenantID, version, snapshot)
+			if err != nil {
+				c.logger.Error("failed to resolve tenant HTTP mux", "method", r.Method, "path", r.URL.Path, "error", err)
+				htmlutil.WriteInternalServerError(w, r, "tenant route unavailable")
+				return
+			}
+		}
+		if r.Method != http.MethodPost || r.Header.Get(mcpSessionHeader) != "" {
 			entry.mcp.ServeHTTP(w, r)
 			return
 		}
-		if r.Header.Get(mcpSessionHeader) != "" {
-			unknownSession.ServeHTTP(w, r)
-			return
-		}
-		if snapshot.IsZero() {
-			// An uncached handler's sessions are unreachable after this request.
-			htmlutil.WriteServiceUnavailable(w, r, "tenant configuration has no stable identity; MCP is unavailable")
-			return
-		}
-		entry, err := c.build(ctx, tenantID, version, snapshot)
-		if err != nil {
-			logger.Error("failed to resolve tenant HTTP mux", "method", r.Method, "path", r.URL.Path, "error", err)
-			htmlutil.WriteInternalServerError(w, r, "tenant route unavailable")
-			return
-		}
-		// Module construction runs unlocked. A config change while it ran
-		// leaves this version unreachable, even if its ref later returns.
-		active, _, err := c.snapshot(ctx, tenantID)
-		if err != nil {
-			logger.Error("failed to recheck tenant HTTP mux", "error", err)
-			htmlutil.WriteInternalServerError(w, r, "tenant route unavailable")
-			return
-		}
-		if active != version {
-			htmlutil.WriteServiceUnavailable(w, r, "tenant configuration changed; retry the request")
-			return
-		}
-		entry.mcp.ServeHTTP(w, r)
+		mcpserver.ServeSessionRequest(w, r, entry.mcp, func() int {
+			active, _, err := c.snapshot(ctx, tenantID)
+			if err != nil {
+				c.logger.Error("failed to recheck tenant HTTP mux", "error", err)
+				return http.StatusInternalServerError
+			}
+			if active != version {
+				return http.StatusServiceUnavailable
+			}
+			return 0
+		})
 	}))
 
-	resolver := router.TenantMuxResolver(func(r *http.Request) (*http.ServeMux, error) {
+	return func(r *http.Request) (*http.ServeMux, error) {
 		if router.TenantValueFromRequest(r) != "" {
 			if _, pattern := mcpGate.Handler(r); pattern != "" {
 				return mcpGate, nil
 			}
 		}
 		return tenantMux(r)
-	})
-	return resolver, c.setterLookup
+	}
 }
 
 // dynamicMuxCache builds tenant muxes from their active configs and caches
