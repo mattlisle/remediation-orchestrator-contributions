@@ -5,6 +5,8 @@ package moduleloader
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,28 +35,39 @@ type routingTestConfig struct {
 
 func (routingTestConfig) Validate() error { return nil }
 
-// routingTestGetter serves one active config per call, switchable mid-test.
+// routingTestGetter serves each tenant's active config, switchable mid-test.
 type routingTestGetter struct {
-	mu       sync.Mutex
-	snapshot tenant.ConfigSnapshot
-	keys     []string
+	mu        sync.Mutex
+	snapshots map[string]tenant.ConfigSnapshot
+	keys      []string
 }
 
 func (g *routingTestGetter) set(id int64, value string) tenant.ConfigSnapshot {
+	return g.setFor(routingTestTenantUUID.String(), id, value)
+}
+
+func (g *routingTestGetter) setFor(key string, id int64, value string) tenant.ConfigSnapshot {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.snapshot = tenant.ConfigSnapshot{
+	if g.snapshots == nil {
+		g.snapshots = make(map[string]tenant.ConfigSnapshot)
+	}
+	snapshot := tenant.ConfigSnapshot{
 		ConfigRef:  tenant.ConfigRef{ConfigID: id, ConfigSHA: value},
 		ConfigTOML: "[modules.routingprobe]\nvalue = \"" + value + "\"\n",
 	}
-	return g.snapshot
+	g.snapshots[key] = snapshot
+	return snapshot
 }
 
 func (g *routingTestGetter) GetDynamicConfigSnapshot(_ context.Context, tenantID string) (*tenant.ConfigSnapshot, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.keys = append(g.keys, tenantID)
-	snapshot := g.snapshot
+	snapshot, ok := g.snapshots[tenantID]
+	if !ok {
+		return nil, fmt.Errorf("unknown tenant %q", tenantID)
+	}
 	return &snapshot, nil
 }
 
@@ -286,4 +299,66 @@ func TestDynamicTenantRoutingRefusesRetiredHandlerAtSessionAdmission(t *testing.
 		handler.ServeHTTP(w, r)
 	})
 	wantRefusedInitialize(t, serveRouted(t, cache.resolver(), r))
+}
+
+type maintenanceTestModule struct {
+	config string
+	writes *[]string
+}
+
+func (m maintenanceTestModule) Doc() string { return "" }
+
+func (m maintenanceTestModule) ToStarDict(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+	return nil
+}
+
+func (m maintenanceTestModule) SetMaintenanceMode(context.Context, bool, string) error {
+	*m.writes = append(*m.writes, m.config)
+	return nil
+}
+
+func maintenanceTestWriter(t *testing.T, getter *routingTestGetter, tenantName string) func(string) {
+	var writes []string
+	spec := NewModuleSpec("routingprobe", func(cfg *routingTestConfig, _ *ParsedTOMLConfig, _ ModuleInfra, _ *modules.Loader, _ worker.Worker) (scriptrt.Module, error) {
+		return maintenanceTestModule{config: cfg.Value, writes: &writes}, nil
+	})
+	_, lookup := NewDynamicTenantRouting(slogt.New(t), getter, NoopModuleInfra(), WithAdditionalModuleSpec(spec))
+	ctx := tenant.NewContext(t.Context(), &tenant.TenantContext{
+		TenantID:        tenantName,
+		SelectedTenants: []uuid.UUID{routingTestTenantUUID},
+	})
+	return func(wantConfig string) {
+		t.Helper()
+		setter, err := lookup(ctx, tenantName)
+		if err != nil || setter == nil {
+			t.Fatalf("maintenance setter lookup for %q: setter present = %t, error = %v", tenantName, setter != nil, err)
+		}
+		writes = nil
+		if err := setter(ctx, true, "operator"); err != nil {
+			t.Fatal(err)
+		}
+		if len(writes) != 1 || writes[0] != wantConfig {
+			t.Fatalf("maintenance writes reached configs %q, want only %q", writes, wantConfig)
+		}
+	}
+}
+
+func TestMaintenanceSetterTenantNameMatchesAnotherUUID(t *testing.T) {
+	t.Parallel()
+	tenantB := uuid.MustParse("bc311f08-998d-435a-aa55-2558c48db67f")
+	getter := &routingTestGetter{}
+	getter.set(1, "tenant-a")
+	getter.setFor(tenantB.String(), 2, "tenant-b")
+	write := maintenanceTestWriter(t, getter, tenantB.String())
+	write("tenant-a")
+}
+
+func TestMaintenanceSetterUsesReplacedConfig(t *testing.T) {
+	t.Parallel()
+	getter := &routingTestGetter{}
+	getter.set(1, "original")
+	write := maintenanceTestWriter(t, getter, "tenant-a")
+	write("original")
+	getter.set(2, "replacement")
+	write("replacement")
 }
