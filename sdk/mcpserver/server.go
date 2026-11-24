@@ -134,13 +134,28 @@ func (s *McpServer) RegisterRoutes(m *authz.AuthorizedMux) {
 	if s == nil {
 		return
 	}
-	m.HandleScoped("/api/v1/mcp", rbac.ScopeMCPRead, s.handler)
-	m.HandleScoped("/api/v1/mcp/", rbac.ScopeMCPRead, s.handler)
+	RegisterHandler(m, s.handler)
+}
+
+// Handler returns the server's MCP handler, for a caller that registers it
+// with RegisterHandler. A nil receiver returns nil.
+func (s *McpServer) Handler() http.Handler {
+	if s == nil {
+		return nil
+	}
+	return s.handler
+}
+
+// RegisterHandler registers h at /api/v1/mcp and /api/v1/mcp/ with the scope
+// the MCP routes require.
+func RegisterHandler(m *authz.AuthorizedMux, h http.Handler) {
+	m.HandleScoped("/api/v1/mcp", rbac.ScopeMCPRead, h)
+	m.HandleScoped("/api/v1/mcp/", rbac.ScopeMCPRead, h)
 }
 
 // newStreamableHTTPHandler returns an http.Handler that serves the MCP server over Streamable HTTP (SSE/JSON-RPC).
 // Each MCP tool lives in its own file (e.g. recidivist_check_tool.go) and is registered here.
-// When adapters are non-nil, tools use real backends; otherwise recidivist and node_history tools return ErrRecidivistBackendNotConfigured / ErrNodeHistoryBackendNotConfigured.
+// The recidivist tools are registered only with a recidivism checker and the node_history tools only with a node history adapter; tools without a backend are not registered.
 func newStreamableHTTPHandler(o serverOptions) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    serverName,

@@ -5,10 +5,13 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/history"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/recidivism"
@@ -34,12 +37,12 @@ func (m *mockHistoryQueryProvider) LastEvent(ctx context.Context, clusterID, hos
 	return nil, nil
 }
 
-// mockRecidivistCheckerForNodeHistory implements recidivistChecker for node history adapter tests.
+// mockRecidivistCheckerForNodeHistory implements recidivismSummarizer for node history adapter tests.
 type mockRecidivistCheckerForNodeHistory struct {
 	CheckFunc func(ctx context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error)
 }
 
-func (m *mockRecidivistCheckerForNodeHistory) CheckRecidivistSync(ctx context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error) {
+func (m *mockRecidivistCheckerForNodeHistory) RecidivistSummary(ctx context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error) {
 	if m.CheckFunc != nil {
 		return m.CheckFunc(ctx, input)
 	}
@@ -72,8 +75,8 @@ func TestNodeHistoryAdapter_GetNodeHistory_QueryError(t *testing.T) {
 func TestNodeHistoryAdapter_GetNodeHistory_SerialNotFound(t *testing.T) {
 	hist := &mockHistoryQueryProvider{
 		QueryFunc: func(_ context.Context, filter history.QueryConditions) (int, []*history.NodeHistory, error) {
-			// resolveHostnameBySerial uses Tags serial_number
-			if len(filter.Tags) > 0 && filter.Tags["serial_number"] == "SN-UNKNOWN" {
+			// resolveHostnameBySerial matches serial_number exactly
+			if filter.ExactTags["serial_number"] == "SN-UNKNOWN" {
 				return 0, nil, nil // no records = serial not found
 			}
 			return 0, nil, nil
@@ -173,7 +176,7 @@ func TestNodeHistoryAdapter_GetNodeHistory_SerialResolved(t *testing.T) {
 	hist := &mockHistoryQueryProvider{
 		QueryFunc: func(_ context.Context, filter history.QueryConditions) (int, []*history.NodeHistory, error) {
 			queryCount++
-			if filter.Tags != nil && filter.Tags["serial_number"] == "SN123" {
+			if filter.ExactTags["serial_number"] == "SN123" {
 				return 1, []*history.NodeHistory{{Hostname: "resolved-host", ClusterID: "c1"}}, nil
 			}
 			if filter.Hostname == "resolved-host" {
@@ -224,7 +227,7 @@ func TestNodeHistoryAdapter_GetNodeHistory_IsRecidivistFromModule(t *testing.T) 
 	recChecker := &mockRecidivistCheckerForNodeHistory{
 		CheckFunc: func(_ context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error) {
 			recidivismCalled = true
-			if input.ClusterID != "c1" || input.Hostname != "n1" {
+			if input.ClusterID != "c1" || input.Hostname != "n1" || input.TimeWindow != (7*24*time.Hour).String() || input.SameClassCountThreshold >= 0 {
 				return &recidivism.RecidivistStatus{IsRecidivist: false}, nil
 			}
 			return &recidivism.RecidivistStatus{IsRecidivist: true}, nil
@@ -239,10 +242,39 @@ func TestNodeHistoryAdapter_GetNodeHistory_IsRecidivistFromModule(t *testing.T) 
 		t.Fatalf("GetNodeHistory: %v", err)
 	}
 	if !recidivismCalled {
-		t.Error("recidivism CheckRecidivistSync was not called")
+		t.Error("recidivism RecidivistSummary was not called")
 	}
 	if !result.Summary.IsRecidivist {
 		t.Error("IsRecidivist = false, want true")
+	}
+}
+
+// The summary uses a window CheckRecidivistInput can parse, ending at
+// as_of_time, and the tenant's configured thresholds, and a failed check
+// fails the summary.
+func TestNodeHistoryAdapter_GetNodeHistory_RecidivismError(t *testing.T) {
+	hist := &mockHistoryQueryProvider{}
+	wantErr := errors.New("recidivism failed")
+	asOf := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	recChecker := &mockRecidivistCheckerForNodeHistory{
+		CheckFunc: func(_ context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error) {
+			if window, err := time.ParseDuration(input.TimeWindow); err != nil || window != 48*time.Hour {
+				t.Errorf("TimeWindow %q = %v, %v; want 48h", input.TimeWindow, window, err)
+			}
+			if !input.Now.Equal(asOf) {
+				t.Errorf("Now = %s, want as_of_time %s", input.Now, asOf)
+			}
+			if input.RepeatCount != 0 || input.SameClassCountThreshold >= 0 {
+				t.Errorf("thresholds = %d/%d, want the module's", input.RepeatCount, input.SameClassCountThreshold)
+			}
+			return nil, wantErr
+		},
+	}
+	adapter := &nodeHistoryAdapterImpl{historyMod: hist, recidivismMod: recChecker}
+	lookback := 2
+	_, err := adapter.GetNodeHistory(context.Background(), &NodeHistoryParams{Identifier: "n1", ClusterID: "c1", LookbackDays: &lookback, AsOfTime: asOf.Format(time.RFC3339)})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("GetNodeHistory error = %v, want %v", err, wantErr)
 	}
 }
 
@@ -324,3 +356,105 @@ func TestNodeHistoryAdapter_GetNodeHistory_LookbackDays(t *testing.T) {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+// A blank identifier is refused before any history or recurrence read, by
+// the single tool and per identifier by the batch tool.
+func TestNodeHistoryAdapter_GetNodeHistory_RejectsBlankIdentifier(t *testing.T) {
+	hist := &mockHistoryQueryProvider{
+		QueryFunc: func(_ context.Context, filter history.QueryConditions) (int, []*history.NodeHistory, error) {
+			t.Errorf("Query(%+v) called for a blank identifier", filter)
+			return 0, nil, nil
+		},
+		LastEventFunc: func(_ context.Context, _, hostname string, _ []string, _ []string, _ map[string]string) (*history.NodeHistory, error) {
+			t.Errorf("LastEvent(%q) called for a blank identifier", hostname)
+			return nil, nil
+		},
+	}
+	rec := &mockRecidivistCheckerForNodeHistory{
+		CheckFunc: func(_ context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error) {
+			t.Errorf("RecidivistSummary(%+v) called for a blank identifier", input)
+			return &recidivism.RecidivistStatus{}, nil
+		},
+	}
+	adapter := &nodeHistoryAdapterImpl{historyMod: hist, recidivismMod: rec}
+	blanks := []string{"", " ", "\t\n "}
+	for _, id := range blanks {
+		for _, idType := range []string{"", IdentifierTypeHostname, IdentifierTypeSerial} {
+			_, err := adapter.GetNodeHistory(context.Background(), &NodeHistoryParams{Identifier: id, IdentifierType: idType, ClusterID: "c1"})
+			if !errors.Is(err, errEmptyNodeHistoryIdentifier) {
+				t.Errorf("GetNodeHistory(%q, %q) error = %v, want %v", id, idType, err, errEmptyNodeHistoryIdentifier)
+			}
+		}
+	}
+
+	result, _, err := handleNodeHistoryBatch(adapter)(context.Background(), nil, &NodeHistoryBatchParams{Identifiers: blanks, IdentifierType: IdentifierTypeSerial, ClusterID: "c1"})
+	if err != nil {
+		t.Fatalf("handleNodeHistoryBatch: %v", err)
+	}
+	text, ok := result.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("result.Content[0] = %T, want *mcp.TextContent", result.Content[0])
+	}
+	var batch NodeHistoryBatchResult
+	if err := json.Unmarshal([]byte(text.Text), &batch); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(batch.Results) != 0 || len(batch.Errors) != len(blanks) {
+		t.Fatalf("batch = %+v, want an error per blank identifier", batch)
+	}
+	for i, e := range batch.Errors {
+		if e.Identifier != blanks[i] || e.Error != errEmptyNodeHistoryIdentifier.Error() {
+			t.Errorf("errors[%d] = %+v, want {%q %q}", i, e, blanks[i], errEmptyNodeHistoryIdentifier)
+		}
+	}
+}
+
+func TestNodeHistoryRejectsExplicitZeroCutoffBeforeLookup(t *testing.T) {
+	adapter := &nodeHistoryAdapterImpl{}
+	_, err := adapter.GetNodeHistory(t.Context(), &NodeHistoryParams{Identifier: "serial", IdentifierType: IdentifierTypeSerial, AsOfTime: "0001-01-01T00:00:00Z"})
+	if err == nil {
+		t.Fatal("accepted an explicit zero cutoff as an unbounded lookup")
+	}
+}
+
+// A serial resolves its host by an exact serial_number match as of
+// as_of_time, with pattern characters and case kept literal, and the summary
+// judges that same literal serial.
+func TestNodeHistoryAdapter_GetNodeHistory_SerialIsLiteral(t *testing.T) {
+	const serial = `Sn_1%\x`
+	asOf := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	resolved := false
+	hist := &mockHistoryQueryProvider{
+		QueryFunc: func(_ context.Context, filter history.QueryConditions) (int, []*history.NodeHistory, error) {
+			if filter.Hostname != "" {
+				return 0, nil, nil
+			}
+			resolved = true
+			if len(filter.Tags) != 0 || len(filter.ExactTags) != 1 || filter.ExactTags["serial_number"] != serial {
+				t.Errorf("serial lookup tags = %v exact = %v, want exact serial_number %q only", filter.Tags, filter.ExactTags, serial)
+			}
+			if !filter.ToTime.Equal(asOf) || filter.ClusterID != "c1" {
+				t.Errorf("serial lookup to/cluster = %s/%q, want %s/c1", filter.ToTime, filter.ClusterID, asOf)
+			}
+			return 1, []*history.NodeHistory{{Hostname: "host-a", ClusterID: "c1"}}, nil
+		},
+	}
+	rec := &mockRecidivistCheckerForNodeHistory{
+		CheckFunc: func(_ context.Context, input recidivism.CheckRecidivistInput) (*recidivism.RecidivistStatus, error) {
+			if input.Hostname != "host-a" || input.StableIDField != "serial_number" || input.DatacenterNodeID != serial || !input.Now.Equal(asOf) {
+				t.Errorf("summary input = %+v, want host-a judged by serial_number %q as of %s", input, serial, asOf)
+			}
+			return &recidivism.RecidivistStatus{}, nil
+		},
+	}
+	adapter := &nodeHistoryAdapterImpl{historyMod: hist, recidivismMod: rec}
+	got, err := adapter.GetNodeHistory(context.Background(), &NodeHistoryParams{
+		Identifier: serial, IdentifierType: IdentifierTypeSerial, ClusterID: "c1", AsOfTime: asOf.Format(time.RFC3339),
+	})
+	if err != nil {
+		t.Fatalf("GetNodeHistory: %v", err)
+	}
+	if !resolved || got.HostName != "host-a" || got.SerialNumber != serial {
+		t.Errorf("result host/serial = %q/%q (resolved %v), want host-a/%q", got.HostName, got.SerialNumber, resolved, serial)
+	}
+}

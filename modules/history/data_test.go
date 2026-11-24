@@ -478,6 +478,63 @@ func TestHistory_QueryResolvesTenantScope(t *testing.T) {
 	}
 }
 
+// ExactTags matches a value literally and case-sensitively, so _, %, a
+// backslash and letter case select only the identical value, while Tags keeps
+// its case-insensitive ILIKE patterns.
+func TestHistory_QueryExactTags(t *testing.T) {
+	ctx := t.Context()
+	mod, err := NewModuleForTest(t)
+	if err != nil {
+		t.Fatalf("couldn't instantiate module: %v", err)
+	}
+	baseTime := time.Date(2024, 4, 1, 12, 0, 0, 0, time.UTC)
+	serials := map[string]string{
+		"host-a": "SN_1%",
+		"host-b": "SNX1-tail",
+		"host-c": "sn_1%",
+		"host-d": `A\B`,
+		"host-e": "AB",
+	}
+	var records []*NodeHistory
+	for host, serial := range serials {
+		records = append(records, &NodeHistory{Hostname: host, ClusterID: "cluster-1", EventType: DIAGNOSED, OccurredAt: baseTime, Tags: map[string]string{"serial_number": serial}})
+	}
+	if err := mod.BatchInsert(ctx, records); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	hosts := func(filter QueryConditions) string {
+		t.Helper()
+		filter.SortBy, filter.SortOrder = "hostname", "asc"
+		_, got, err := mod.Query(ctx, filter)
+		if err != nil {
+			t.Fatalf("Query(%+v): %v", filter, err)
+		}
+		names := make([]string, len(got))
+		for i, r := range got {
+			names[i] = r.Hostname
+		}
+		return fmt.Sprint(names)
+	}
+	for _, tc := range []struct {
+		filter QueryConditions
+		want   string
+	}{
+		{QueryConditions{ExactTags: map[string]string{"serial_number": "SN_1%"}}, "[host-a]"},
+		{QueryConditions{ExactTags: map[string]string{"serial_number": "sn_1%"}}, "[host-c]"},
+		{QueryConditions{ExactTags: map[string]string{"serial_number": `A\B`}}, "[host-d]"},
+		{QueryConditions{ExactTags: map[string]string{"serial_number": "SN"}}, "[]"},
+		{QueryConditions{Tags: map[string]string{"serial_number": "SN_1%"}}, "[host-a host-b host-c]"},
+		{QueryConditions{Tags: map[string]string{"serial_number": `A\B`}}, "[host-e]"},
+	} {
+		if got := hosts(tc.filter); got != tc.want {
+			t.Errorf("tags %v exact %v = %s, want %s", tc.filter.Tags, tc.filter.ExactTags, got, tc.want)
+		}
+	}
+	if _, _, err := mod.Query(ctx, QueryConditions{ExactTags: map[string]string{"bad-key": "x"}}); err == nil {
+		t.Error("Query with an invalid ExactTags key succeeded, want an error")
+	}
+}
+
 func TestHistory_BrokenNodesResolvesTenantScope(t *testing.T) {
 	mod, err := NewModuleForTest(t)
 	if err != nil {

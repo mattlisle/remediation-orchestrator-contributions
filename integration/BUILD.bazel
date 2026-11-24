@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_go//go:def.bzl", "go_library")
+load("//rules/go:defs.bzl", "go_test")
 
 # gazelle:go_test file
 
@@ -30,5 +31,44 @@ go_library(
         "@com_github_lmittmann_tint//:tint",
         "@com_github_neilotoole_slogt//:slogt",
         "@io_temporal_go_sdk//client",
+    ],
+)
+
+go_test(
+    name = "mcp_tenant_isolation_test",
+    srcs = ["mcp_tenant_isolation_test.go"],
+    tags = [
+        "cpu:2",
+        "no-remote-exec",
+    ],
+    deps = [
+        "//moduleloader",
+        "//modules",
+        "//modules/history",
+        "//modules/recidivism",
+        "//modules/slurm",
+        "//sdk/auth",
+        "//sdk/auth/authz",
+        "//sdk/auth/rbac",
+        "//sdk/auth/token",
+        "//sdk/dbtest",
+        "//sdk/mcpserver",
+        "//sdk/router",
+        "//sdk/scriptrt",
+        "//sdk/staticurl",
+        "//sdk/store/pgxstore",
+        "//sdk/tenant",
+        "//sdk/tenantcontext",
+        "//sdk/tenantmanager",
+        "//sdk/tenantstore",
+        "//sdk/worker",
+        "//sdk/workflowexec",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@com_github_neilotoole_slogt//:slogt",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel_sdk_metric//:metric",
+        "@io_opentelemetry_go_otel_sdk_metric//metricdata",
     ],
 )

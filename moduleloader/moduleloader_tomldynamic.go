@@ -387,6 +387,9 @@ type DynamicMuxResult struct {
 	// skipped are the tables in the tenant's config whose module the build did
 	// not load, for the mux cache to report against the tenant it built for.
 	skipped []skippedModule
+	// mcp is the MCP handler registered on Mux, for routing that authorizes
+	// MCP requests before the tenant's mux is built.
+	mcp http.Handler
 }
 
 // BuildHTTPMuxFromTOML constructs tenant HTTP routes from TOML without changing
@@ -421,13 +424,14 @@ func BuildHTTPMuxFromTOML(logger *slog.Logger, configTOML string, infra ModuleIn
 	// and MCP sessions are isolated per tenant by construction, since the
 	// session table lives inside the handler. The static registration in main
 	// is skipped in dynamic mode so this route is not shadowed.
-	mcpserver.NewMcpServer(mcpserver.NewModuleRegistryFromMap(mods)).RegisterRoutes(authMux)
+	mcpServer := mcpserver.NewMcpServer(mcpserver.NewModuleRegistryFromMap(mods))
+	mcpServer.RegisterRoutes(authMux)
 
 	setter, err := findMaintenanceModeSetter(slices.Collect(maps.Values(tenantRuntime.Features)))
 	if err != nil {
 		return nil, err
 	}
-	return &DynamicMuxResult{Mux: httpMux, skipped: tenantRuntime.Skipped, MaintenanceModeSetter: setter}, nil
+	return &DynamicMuxResult{Mux: httpMux, skipped: tenantRuntime.Skipped, mcp: mcpServer.Handler(), MaintenanceModeSetter: setter}, nil
 }
 
 func moduleMapFromFeatures(featuresByName map[string]modules.ModuleFeatures) map[string]scriptrt.Module {

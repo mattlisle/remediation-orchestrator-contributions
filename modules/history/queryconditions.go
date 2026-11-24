@@ -32,7 +32,11 @@ type QueryConditions struct {
 	BreakfixID         int
 	ClusterID          string
 	ID                 int
-	Tags               map[string]string
+	// Tags matches tag values as case-insensitive ILIKE patterns.
+	Tags map[string]string
+	// ExactTags matches tag values literally and case-sensitively, with no
+	// pattern characters, for identity lookups such as serial numbers.
+	ExactTags map[string]string
 }
 
 func (f *QueryConditions) Validate() error {
@@ -62,6 +66,11 @@ func (f *QueryConditions) Validate() error {
 		return fmt.Errorf("from_time must be before to_time")
 	}
 	for k := range f.Tags {
+		if err := validateTagKey(k); err != nil {
+			return err
+		}
+	}
+	for k := range f.ExactTags {
 		if err := validateTagKey(k); err != nil {
 			return err
 		}
@@ -133,6 +142,14 @@ func (f *QueryConditions) prepareSQL(tenantUUID uuid.UUID) (selectClause string,
 		qarg := "tags_" + k
 		whereClause += fmt.Sprintf(" AND tags->>'%s' ILIKE @%s", strings.ReplaceAll(k, "'", "''"), qarg)
 		queryArgs[qarg] = v
+	}
+	for i, k := range slices.Sorted(maps.Keys(f.ExactTags)) {
+		if err := validateTagKey(k); err != nil {
+			continue
+		}
+		keyArg, valueArg := "exact_tag_key_"+strconv.Itoa(i+1), "exact_tag_value_"+strconv.Itoa(i+1)
+		whereClause += fmt.Sprintf(" AND tags->>(@%s::text) = @%s", keyArg, valueArg)
+		queryArgs[keyArg], queryArgs[valueArg] = k, f.ExactTags[k]
 	}
 	orderByClause = " ORDER BY (occurred_at, id)"
 	if f.SortBy == "id" {

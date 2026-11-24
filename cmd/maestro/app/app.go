@@ -1002,8 +1002,7 @@ func realMain(ctx context.Context, logger *slog.Logger, logHandler *loglevels.Ha
 	var tenantMuxResolver router.TenantMuxResolver
 	var dynamicSetterLookup moduleloader.DynamicMaintenanceModeSetterLookup
 	if maestroConfig.EnableDynamicModules {
-		var dynamicMuxBuilder moduleloader.DynamicHTTPMuxBuilder
-		dynamicMuxBuilder, dynamicSetterLookup = moduleloader.NewCachedDynamicHTTPMuxBuilder(logger, tenantManager, moduleloader.ModuleInfra{
+		tenantMuxResolver, dynamicSetterLookup = moduleloader.NewDynamicTenantRouting(logger, tenantManager, moduleloader.ModuleInfra{
 			Infra: modules.Infra{
 				Store:                  pgxStore,
 				Pool:                   pgxStore.Pool(),
@@ -1012,7 +1011,6 @@ func realMain(ctx context.Context, logger *slog.Logger, logHandler *loglevels.Ha
 			},
 			Authorizer: authorizer,
 		})
-		tenantMuxResolver = moduleloader.NewTenantMuxResolver(dynamicMuxBuilder)
 	}
 
 	// maintenanceModeSetter is constructed here, after dynamicSetterLookup is fully assigned,

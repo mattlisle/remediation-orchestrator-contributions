@@ -169,8 +169,7 @@ func (env *Environment) startHTTPServer() error {
 	authorizer := env.AuthMux.Authorizer()
 	var tenantMuxResolver router.TenantMuxResolver
 	if env.Config.UseDynamicModuleLoading {
-		var dynamicMuxBuilder moduleloader.DynamicHTTPMuxBuilder
-		dynamicMuxBuilder, dynamicSetterLookup = moduleloader.NewCachedDynamicHTTPMuxBuilder(env.logger, env.TenantManager, moduleloader.ModuleInfra{
+		tenantMuxResolver, dynamicSetterLookup = moduleloader.NewDynamicTenantRouting(env.logger, env.TenantManager, moduleloader.ModuleInfra{
 			Infra: modules.Infra{
 				Store:                  env.Store,
 				Pool:                   env.Pool,
@@ -179,7 +178,6 @@ func (env *Environment) startHTTPServer() error {
 			},
 			Authorizer: authorizer,
 		}, env.Config.DynamicDefinitionOptions...)
-		tenantMuxResolver = moduleloader.NewTenantMuxResolver(dynamicMuxBuilder)
 	}
 	tenantRoutedMux := router.WithTenantRouting(env.MaestroMux, tenantMuxResolver)
 	handler := authz.WithAuthorizer(authorizer, tenantRoutedMux)

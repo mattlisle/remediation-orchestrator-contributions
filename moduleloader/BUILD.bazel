@@ -4,6 +4,7 @@
 load("@aspect_bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@rules_go//go:def.bzl", "go_library")
+load("//rules/go:defs.bzl", "go_test")
 
 go_library(
     name = "moduleloader",
@@ -52,6 +53,21 @@ go_library(
         "@io_temporal_go_sdk//converter",
         "@io_temporal_go_sdk//temporal",
         "@io_temporal_go_sdk//workflow",
+    ],
+)
+
+go_test(
+    name = "moduleloader_test",
+    srcs = ["dynamic_http_mux_cache_test.go"],
+    embed = [":moduleloader"],
+    deps = [
+        "//modules",
+        "//sdk/router",
+        "//sdk/scriptrt",
+        "//sdk/tenant",
+        "//sdk/worker",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_neilotoole_slogt//:slogt",
     ],
 )
 

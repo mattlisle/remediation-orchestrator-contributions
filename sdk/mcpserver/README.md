@@ -15,7 +15,7 @@ The node is identified by a single identifier, with optional query-style paramet
 | `identifier`         | string  | Node identifier (e.g. hostname or serial). **Required.**                     | —       |
 | `identifier_type`    | string  | How to interpret the identifier: `hostname`, `serial`, or `auto`.            | `auto`  |
 | `cluster_id`         | string  | Cluster scope; required in multi-cluster deployments.                      | —       |
-| `time_window`        | string  | Lookback duration (e.g. `72h`, `7d`).                                      | Module config |
+| `time_window`        | string  | Lookback as a Go duration (e.g. `72h`, `168h`); `7d` is not accepted.      | Module config |
 | `total_failure_threshold`  | integer | Override threshold for total failures in the time window.                   | Module config |
 | `repeat_failure_threshold` | integer | Override threshold for same triage class failures.                          | Module config |
 
@@ -41,7 +41,7 @@ JSON body:
 }
 ```
 
-- **Mock behavior:** `is_recidivist` is `true` when `len(identifier)` is odd; other fields are filled with plausible mock values. No database or real recidivism backend is used.
+Omitted thresholds and `time_window` come from the selected tenant's recidivism config. A check that finds a recidivist increments `maestro_recidivous_host_detected_total`.
 
 ## Tool: `recidivist_check_batch`
 
@@ -54,7 +54,7 @@ Batch recidivism check for multiple identifiers in one request. Equivalent to RE
 | `identifiers`              | string[] | List of hostnames or serials to check. **Required.**              | —             |
 | `identifier_type`         | string   | How to interpret identifiers: `hostname`, `serial`, or `auto`.   | `auto`        |
 | `cluster_id`               | string   | Cluster scope.                                                    | —             |
-| `time_window`              | string   | Lookback duration (e.g. `72h`, `7d`).                             | Module config |
+| `time_window`              | string   | Lookback as a Go duration (e.g. `72h`, `168h`); `7d` is not accepted. | Module config |
 | `total_failure_threshold`  | integer  | Threshold for total failures in the time window.                  | Module config |
 | `repeat_failure_threshold` | integer  | Threshold for same triage class failures.                         | Module config |
 
@@ -86,7 +86,7 @@ Example (partial):
 }
 ```
 
-- **Mock behavior:** Same as single check: `is_recidivist` is `true` when `len(identifier)` is odd for each identifier.
+The example is abridged: every value carries all `recidivist_check` fields.
 
 ## Tool: `node_history`
 
@@ -116,7 +116,9 @@ Conditional fields (included only when the corresponding request flag is true):
 | `diagnostics`     | `include_diagnostics` is true (default false) |
 | `failure_details` | `include_failure_details` is true (default false)
 
-- **Mock behavior:** Returns plausible mock data; no real backend.
+A blank or whitespace-only `identifier` is rejected before any history read. A serial matches the `serial_number` tag exactly, case-sensitively and without pattern characters, on the latest record before `as_of_time` (or now).
+
+`summary.is_recidivist` applies the tenant's recidivism thresholds to the `lookback_days` window ending at `as_of_time`, or now when it is omitted. It is false without `cluster_id` or when the tenant has no recidivism module, and a failed check fails the request. The stable ID it counts by matches exactly; for a hostname it comes from the host's latest record before that end, a failed lookup fails the request, and a host whose latest record lacks the field is counted by hostname. Reading it does not increment `maestro_recidivous_host_detected_total`.
 
 ## Tool: `node_history_batch`
 
@@ -140,7 +142,7 @@ Get breakfix and state history for multiple nodes in one request. Equivalent to 
 - **results:** Array of `{ "identifier", "identifier_type", "data" }` where `data` is the same shape as single-node `node_history`.
 - **errors:** Array of `{ "identifier", "error" }` for identifiers that could not be resolved.
 
-- **Mock behavior:** Returns mock data per identifier; identifier `unknown-node` returns an error to demonstrate partial success.
+A serial with no history in the selected tenant and a blank identifier are reported in `errors`; an unseen hostname returns a result with no events. Identifiers resolve as for `node_history`.
 
 ## Transport
 
@@ -173,3 +175,7 @@ This registers the MCP handler at `/api/v1/mcp` and `/api/v1/mcp/`, both scoped 
 On multitenant instances each tenant's mux carries its own MCP handler, wired to that tenant's module instances (built in `moduleloader.BuildHTTPMuxFromTOML`, cached by tenant and config ref). Sessions are therefore tenant-isolated by construction, and the session guard additionally binds each session to the identity that initialized it, with an idle expiry that slides on use. A request naming no tenant resolves the default tenant at the boundary, so bare clients keep working. Single-tenant deployments register one boot-time server from the static module set, as before.
 
 Tools register only when their backing module is loaded, so `tools/list` reflects the tenant's module set; calling a tool the tenant does not have reports it as unknown. Because the handler is cached by tenant and config ref, editing a tenant's config builds a new handler with a new session table: in-flight MCP conversations on that tenant get "session not found" and must re-initialize. That is accepted behavior, matching how the tenant's HTTP routes rebuild on config change.
+
+The tenant is selected by the `tenant` query parameter, then the `X-Tenant-UUID` header, then the default tenant. MCP requests are checked for `mcp:read` against the selected tenant's role mapping before its modules are built, and the request is served by the modules of that tenant's UUID. If the tenant's active config changes between authorization and routing, the request gets HTTP 503 and can be retried.
+
+`bazel test //integration:mcp_tenant_isolation_test` runs the four tools over HTTP against seeded tenants in a Bazel-provided PostgreSQL database, including RBAC refusals and session replays.
