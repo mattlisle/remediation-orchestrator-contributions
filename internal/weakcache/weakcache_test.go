@@ -47,6 +47,15 @@ func TestGetBuildsPerKey(t *testing.T) {
 	if a == b || a.name != "a" || b.name != "b" {
 		t.Errorf("Get(a) = %q, Get(b) = %q; want two values", a.name, b.name)
 	}
+
+	again, err := c.Get("a", func() (*value, error) { return &value{name: "a again"}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again != a {
+		t.Errorf("Get(a) after storing b = %q, want the held value %q", again.name, a.name)
+	}
+	runtime.KeepAlive(b)
 }
 
 func TestFailedBuildIsNotCached(t *testing.T) {

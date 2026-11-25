@@ -59,8 +59,8 @@ type WorkflowRunner struct {
 	// config for as long as a run holds it.
 	tenantRuntimes weakcache.Cache[tenantRuntimeKey, scriptrt.Runtime]
 
-	// runtimeBuilder produces a per-tenant runtime when the script workflow
-	// runs for a non-default tenant. The default tenant uses Runtime directly.
+	// runtimeBuilder builds the runtime of a non-default tenant config on a
+	// tenantRuntimes miss. The default tenant uses Runtime directly.
 	runtimeBuilder              RuntimeBuilder
 	getDynamicConfigFn          temporalutil.ExecuteActivityFunc[getDynamicConfigArgs, getDynamicConfigResult]
 	getScriptFromIDFn           temporalutil.ExecuteActivityFunc[getScriptFromIDArgs, getScriptFromIDResult]
@@ -181,7 +181,7 @@ func NewWorkflowRunner(
 	return wr, nil
 }
 
-// ResolveRuntime selects the coordinator's tenant runtime and attaches its config
+// ResolveRuntime selects the tenant runtime of a run and attaches its config
 // to the returned context. Configuration is fetched through an activity so it
 // is recorded in history; callers must version-gate new calls for replay.
 func (wr *WorkflowRunner) ResolveRuntime(ctx workflow.Context, ref tenant.ConfigRef) (workflow.Context, *scriptrt.Runtime, error) {
@@ -204,20 +204,14 @@ func (wr *WorkflowRunner) ResolveRuntime(ctx workflow.Context, ref tenant.Config
 	rt := wr.Runtime
 	defaultTenantIDs := []string{tenant.DefaultTenantID, tenant.DefaultTenantUUID.String(), ""}
 	if result.ConfigTOML != "" && !slices.Contains(defaultTenantIDs, tenantID) {
-		rt, err = wr.tenantRuntime(tenantID, result.ConfigTOML)
+		rt, err = wr.tenantRuntimes.Get(tenantRuntimeKey{tenantID: tenantID, configTOML: result.ConfigTOML}, func() (*scriptrt.Runtime, error) {
+			return wr.runtimeBuilder(result.ConfigTOML)
+		})
 		if err != nil {
 			return ctx, nil, fmt.Errorf("failed to build tenant runtime: %w", err)
 		}
 	}
 	return ctx, rt, nil
-}
-
-// tenantRuntime returns the runtime of the tenant's config, built once and
-// shared while a run holds it.
-func (wr *WorkflowRunner) tenantRuntime(tenantID, configTOML string) (*scriptrt.Runtime, error) {
-	return wr.tenantRuntimes.Get(tenantRuntimeKey{tenantID: tenantID, configTOML: configTOML}, func() (*scriptrt.Runtime, error) {
-		return wr.runtimeBuilder(configTOML)
-	})
 }
 
 // CreateFunctionCallMetricHook returns a FunctionHook that increments a counter per call.
