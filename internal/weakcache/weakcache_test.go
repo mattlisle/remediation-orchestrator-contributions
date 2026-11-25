@@ -31,7 +31,6 @@ func TestGetReturnsTheHeldValue(t *testing.T) {
 	if second != first || builds != 1 {
 		t.Errorf("second Get built again or returned another value: same value = %v, builds = %d", second == first, builds)
 	}
-	runtime.KeepAlive(first)
 }
 
 func TestGetBuildsPerKey(t *testing.T) {
@@ -55,7 +54,6 @@ func TestGetBuildsPerKey(t *testing.T) {
 	if again != a {
 		t.Errorf("Get(a) after storing b = %q, want the held value %q", again.name, a.name)
 	}
-	runtime.KeepAlive(b)
 }
 
 func TestFailedBuildIsNotCached(t *testing.T) {
@@ -116,8 +114,7 @@ func TestStoreDropsCollectedEntries(t *testing.T) {
 		runtime.GC()
 	}
 
-	b, err := c.Get("b", func() (*value, error) { return &value{name: "b"}, nil })
-	if err != nil {
+	if _, err := c.Get("b", func() (*value, error) { return &value{name: "b"}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if keys := c.keys(); !slices.Equal(keys, []string{"b"}) {
@@ -134,7 +131,6 @@ func TestStoreDropsCollectedEntries(t *testing.T) {
 	if builds != 1 {
 		t.Errorf("builds = %d after the value was collected, want 1", builds)
 	}
-	runtime.KeepAlive(b)
 }
 
 func (c *Cache[K, V]) holds(key K) bool {

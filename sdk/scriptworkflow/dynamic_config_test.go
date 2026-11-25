@@ -6,7 +6,6 @@ package scriptworkflow
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -184,5 +183,4 @@ func TestResolveRuntimeReusesTenantRuntime(t *testing.T) {
 	if want := []string{"config a", "config a", "config b"}; !slices.Equal(builds, want) {
 		t.Errorf("builds = %q, want %q", builds, want)
 	}
-	runtime.KeepAlive(first)
 }
