@@ -129,7 +129,9 @@ type Session struct {
 	validation         bool
 	metadataValidation bool
 
-	// anyVals holds module data that lives as long as the session.
+	// anyVals holds module data that lives as long as the session. Built-ins
+	// of one session can run on many goroutines, so anyMu guards it.
+	anyMu   sync.Mutex
 	anyVals map[string]any
 }
 
@@ -675,11 +677,15 @@ func (v sessionValue) Hash() (uint32, error) { return 0, errors.New("unhashable 
 
 // GetAny returns the module data that the session keeps for key.
 func (s *Session) GetAny(key string) any {
+	s.anyMu.Lock()
+	defer s.anyMu.Unlock()
 	return s.anyVals[key]
 }
 
 // SetAny keeps module data for key for the life of the session.
 func (s *Session) SetAny(key string, val any) {
+	s.anyMu.Lock()
+	defer s.anyMu.Unlock()
 	if s.anyVals == nil {
 		s.anyVals = make(map[string]any)
 	}
@@ -847,6 +853,10 @@ func (s *Session) GetEntrypoint(et EntrypointType, name string) (*Entrypoint, er
 }
 
 func (s *Session) RegisterEntrypoint(wf *Workflow, name string, et EntrypointType, args map[string]any, opts map[string]any) (*Entrypoint, error) {
+	if s.script == nil {
+		return nil, errors.New("cannot register an entrypoint: the session has no script")
+	}
+
 	s.etLock.Lock()
 	defer s.etLock.Unlock()
 

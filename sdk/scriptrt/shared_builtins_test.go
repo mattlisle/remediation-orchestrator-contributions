@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/neilotoole/slogt"
@@ -331,6 +333,34 @@ func TestREPLSessionHasNoScript(t *testing.T) {
 	}
 	if got != first {
 		t.Fatal("a second REPL input got a different session")
+	}
+}
+
+func TestREPLRegistrationReturnsError(t *testing.T) {
+	rt := NewRuntimeWithModules(slogt.New(t), NewModules(WithBuiltin(&probeModule{})))
+	repl := NewREPLSession(rt, nil)
+	if _, _, err := repl.Execute("def handler():\n    pass\n\nregister(handler)"); err == nil || !strings.Contains(err.Error(), "no script") {
+		t.Fatalf("err = %v, want a no script error", err)
+	}
+}
+
+func TestSessionDataIsSafeForConcurrentUse(t *testing.T) {
+	s := &Session{}
+	var wg sync.WaitGroup
+	for i := range 100 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			key := strconv.Itoa(i)
+			s.SetAny(key, i)
+			s.GetAny(key)
+		}(i)
+	}
+	wg.Wait()
+	for i := range 100 {
+		if got := s.GetAny(strconv.Itoa(i)); got != i {
+			t.Fatalf("GetAny(%d) = %v", i, got)
+		}
 	}
 }
 
