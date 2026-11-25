@@ -802,6 +802,10 @@ func (s *Session) RegisterWorkflow(
 	maxConcurrency int,
 	cbConfig *CircuitBreaker,
 ) (*Workflow, error) {
+	if s.script == nil {
+		return nil, errors.New("cannot register a workflow: the session has no script")
+	}
+
 	s.wfLock.Lock()
 	defer s.wfLock.Unlock()
 

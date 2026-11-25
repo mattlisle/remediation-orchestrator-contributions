@@ -38,7 +38,7 @@ func IsREPLPrintCaptureEnabled(t *starlark.Thread) bool {
 
 // REPLSession runs Starlark code for REPL environments. Built-ins called from
 // REPL code act on one session that has no script, so a REPL cannot register
-// entrypoints.
+// workflows or entrypoints.
 type REPLSession struct {
 	rt     *Runtime
 	logger *slog.Logger
@@ -46,7 +46,7 @@ type REPLSession struct {
 	tms []ThreadModifier
 
 	// session is the session that built-ins called from REPL code get. It has
-	// no script, so an entrypoint registration returns an error.
+	// no script, so a workflow or entrypoint registration returns an error.
 	session *Session
 
 	depScriptLoader *dependencyScriptLoader
