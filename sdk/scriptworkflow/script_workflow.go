@@ -478,27 +478,10 @@ func (wr *WorkflowRunner) GetScriptWorkflowDefinition() func(ctx workflow.Contex
 			runtime := wr.Runtime
 			if wr.getDynamicConfigFn != nil && wr.runtimeBuilder != nil {
 				if v := workflow.GetVersion(ctx, "dynamic-module-loading", workflow.DefaultVersion, 1); v != workflow.DefaultVersion {
-					tenantID := tenantcontext.FromWorkflowContext(ctx)
-					if tenantID == "" {
-						tenantID = tenant.DefaultTenantID
-					}
-					result, err := wr.getDynamicConfigFn(ctx, getDynamicConfigArgs{TenantID: tenantID, ConfigRef: args.ConfigRef}).Get(ctx)
+					var err error
+					ctx, runtime, err = wr.ResolveRuntime(ctx, args.ConfigRef)
 					if err != nil {
-						return fmt.Errorf("failed to get dynamic config: %w", err)
-					}
-
-					ctx = tenant.WithWorkflowTenantInfo(ctx, tenant.WorkflowTenantInfo{
-						TenantID:   tenantID,
-						ConfigRef:  args.ConfigRef,
-						ConfigTOML: result.ConfigTOML,
-					})
-
-					defaultTenantIDs := []string{tenant.DefaultTenantID, tenant.DefaultTenantUUID.String(), ""}
-					if result.ConfigTOML != "" && !slices.Contains(defaultTenantIDs, tenantID) {
-						runtime, err = wr.tenantRuntime(tenantID, result.ConfigTOML)
-						if err != nil {
-							return fmt.Errorf("failed to build tenant runtime: %w", err)
-						}
+						return err
 					}
 				}
 			}

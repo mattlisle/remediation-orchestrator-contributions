@@ -4,9 +4,10 @@
 package weakcache
 
 import (
+	"errors"
 	"runtime"
+	"slices"
 	"testing"
-	"time"
 )
 
 type value struct{ name string }
@@ -28,7 +29,7 @@ func TestGetReturnsTheHeldValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	if second != first || builds != 1 {
-		t.Errorf("second Get returned the first value: %v, builds = %d; want true, 1", second == first, builds)
+		t.Errorf("second Get built again or returned another value: same value = %v, builds = %d", second == first, builds)
 	}
 	runtime.KeepAlive(first)
 }
@@ -48,20 +49,70 @@ func TestGetBuildsPerKey(t *testing.T) {
 	}
 }
 
-func TestCollectedValueLeavesTheCache(t *testing.T) {
+func TestFailedBuildIsNotCached(t *testing.T) {
+	var c Cache[string, value]
+	if _, err := c.Get("a", func() (*value, error) { return nil, errors.New("build failed") }); err == nil {
+		t.Fatal("Get returned no error for a failed build")
+	}
+
+	builds := 0
+	if _, err := c.Get("a", func() (*value, error) {
+		builds++
+		return &value{name: "a"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if builds != 1 {
+		t.Errorf("builds = %d after a failed build, want 1", builds)
+	}
+}
+
+func TestConcurrentMissesGetTheFirstStoredValue(t *testing.T) {
+	var c Cache[string, value]
+	building := make(chan struct{})
+	release := make(chan struct{})
+	held := make(chan *value)
+	go func() {
+		v, err := c.Get("a", func() (*value, error) {
+			close(building)
+			<-release
+			return &value{name: "held"}, nil
+		})
+		if err != nil {
+			t.Error(err)
+		}
+		held <- v
+	}()
+
+	<-building
+	stored, err := c.Get("a", func() (*value, error) { return &value{name: "stored"}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if got := <-held; got != stored {
+		t.Errorf("held build got %v, want the stored value %v", got, stored)
+	}
+}
+
+func TestStoreDropsCollectedEntries(t *testing.T) {
 	var c Cache[string, value]
 	if _, err := c.Get("a", func() (*value, error) { return &value{name: "a"}, nil }); err != nil {
 		t.Fatal(err)
 	}
-
-	// The cleanup that removes the entry runs on its own goroutine after a GC.
-	deadline := time.Now().Add(10 * time.Second)
-	for c.len() != 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("entry still cached after its value was collected")
+	for i := 0; c.holds("a"); i++ {
+		if i == 10 {
+			t.Fatal("value still held after 10 GC cycles")
 		}
 		runtime.GC()
-		runtime.Gosched()
+	}
+
+	b, err := c.Get("b", func() (*value, error) { return &value{name: "b"}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys := c.keys(); !slices.Equal(keys, []string{"b"}) {
+		t.Errorf("keys = %q after storing b, want only b", keys)
 	}
 
 	builds := 0
@@ -74,10 +125,21 @@ func TestCollectedValueLeavesTheCache(t *testing.T) {
 	if builds != 1 {
 		t.Errorf("builds = %d after the value was collected, want 1", builds)
 	}
+	runtime.KeepAlive(b)
 }
 
-func (c *Cache[K, V]) len() int {
+func (c *Cache[K, V]) holds(key K) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.entries)
+	return c.entries[key].Value() != nil
+}
+
+func (c *Cache[K, V]) keys() []K {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	keys := make([]K, 0, len(c.entries))
+	for key := range c.entries {
+		keys = append(keys, key)
+	}
+	return keys
 }

@@ -5,13 +5,13 @@
 package weakcache
 
 import (
-	"runtime"
+	"maps"
 	"sync"
 	"weak"
 )
 
-// Cache maps each key to a value it holds by a weak pointer, so an entry lives
-// as long as its value is in use elsewhere. The zero value is ready to use.
+// Cache maps each key to a value it holds by a weak pointer, so the cache never
+// keeps a value alive. The zero value is ready to use.
 type Cache[K comparable, V any] struct {
 	mu      sync.Mutex
 	entries map[K]weak.Pointer[V]
@@ -19,7 +19,8 @@ type Cache[K comparable, V any] struct {
 
 // Get returns the value cached for key, building it on a miss. The build runs
 // outside the lock, so two misses at one time can both build; the first stored
-// value wins.
+// value wins. Storing a value also drops the entries whose values were
+// collected.
 func (c *Cache[K, V]) Get(key K, build func() (*V, error)) (*V, error) {
 	c.mu.Lock()
 	cached := c.entries[key].Value()
@@ -41,23 +42,7 @@ func (c *Cache[K, V]) Get(key K, build func() (*V, error)) (*V, error) {
 	if c.entries == nil {
 		c.entries = map[K]weak.Pointer[V]{}
 	}
-	pointer := weak.Make(value)
-	c.entries[key] = pointer
-	runtime.AddCleanup(value, c.remove, entry[K, V]{key: key, pointer: pointer})
+	maps.DeleteFunc(c.entries, func(_ K, p weak.Pointer[V]) bool { return p.Value() == nil })
+	c.entries[key] = weak.Make(value)
 	return value, nil
-}
-
-type entry[K comparable, V any] struct {
-	key     K
-	pointer weak.Pointer[V]
-}
-
-// remove deletes the entry of a collected value, unless a later Get has
-// already stored a new value for its key.
-func (c *Cache[K, V]) remove(e entry[K, V]) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries[e.key] == e.pointer {
-		delete(c.entries, e.key)
-	}
 }
