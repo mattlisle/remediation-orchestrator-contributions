@@ -336,6 +336,49 @@ func TestREPLSessionHasNoScript(t *testing.T) {
 	}
 }
 
+func TestREPLFunctionKeepsSessionOnNewThread(t *testing.T) {
+	var got []*Session
+	module := ModuleFunc("Session probe.", func() StarDict {
+		return StarDict{
+			"session": MakeStarFn("Records the caller's session.",
+				[]Param{},
+				[]Return{},
+				func(t *starlark.Thread) error {
+					s, err := SessionFromThread(t)
+					got = append(got, s)
+					return err
+				},
+			),
+		}
+	})
+	rt := NewRuntimeWithModules(slogt.New(t), NewModules(WithBuiltin(module)))
+	repl := NewREPLSession(rt, nil)
+	if _, _, err := repl.Execute("def f():\n    session()\n"); err != nil {
+		t.Fatal(err)
+	}
+	lambda, _, err := repl.Execute("lambda: session()")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	env.RegisterActivityWithOptions(func(ctx context.Context) error {
+		for _, fn := range []starlark.Value{repl.globals["f"], lambda} {
+			if _, err := ExecuteFnInActivity(ctx, rt, fn.(*starlark.Function), nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, activity.RegisterOptions{Name: "call"})
+	if _, err := env.ExecuteActivity("call"); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != repl.session || got[1] != repl.session {
+		t.Fatalf("sessions = %v, want the REPL session twice", got)
+	}
+}
+
 func TestREPLRegistrationReturnsError(t *testing.T) {
 	rt := NewRuntimeWithModules(slogt.New(t), NewModules(WithBuiltin(&probeModule{})))
 	repl := NewREPLSession(rt, nil)

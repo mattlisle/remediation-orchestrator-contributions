@@ -172,9 +172,9 @@ func (m *Module) Doc() string {
 }
 
 // definitions returns the module that a define_* call of the caller's session
-// writes. Default-tenant validation reuses the live module, so a validation
-// session writes a new empty module and planning cannot change the live metric
-// definitions.
+// writes. Default-tenant validation reuses the live module, so each define_*
+// call of a validation session writes to a new empty module, and planning
+// cannot change the live metric definitions.
 func (m *Module) definitions(t *starlark.Thread) (*Module, error) {
 	s, err := scriptrt.SessionFromThread(t)
 	if err != nil {

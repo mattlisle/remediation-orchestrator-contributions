@@ -51,7 +51,6 @@ var (
 	temporalLocalKey             = "temporal-context"
 	localStorageInWorkflowCtxKey = "workflow-context-local-storage"
 	metadataValidationLocalKey   = "metadata-validation"
-	sessionLocalKey              = "script-session"
 )
 
 // sessionPredeclaredKey holds the session in the predeclared dict of each
@@ -577,7 +576,8 @@ func (s *Session) predeclared() (starlark.StringDict, error) {
 
 // sharedBuiltIns returns the built-ins that all sessions of the Runtime share.
 // The Runtime builds them on first use and freezes them, so no session can
-// change a value that a different session uses.
+// change a shared Starlark value. Freeze does not reach the fields of a wrapped
+// Go value.
 func (rt *Runtime) sharedBuiltIns() (starlark.StringDict, error) {
 	rt.builtInsMu.Lock()
 	defer rt.builtInsMu.Unlock()
@@ -646,9 +646,8 @@ func (rt *Runtime) constructBuiltIns() (starlark.StringDict, error) {
 }
 
 // SessionFromThread returns the session for a built-in call: the session that
-// loaded the nearest Starlark function on the call stack. When that function
-// has no session, it returns the session on the thread, which only the REPL
-// sets.
+// loaded the nearest Starlark function on the call stack, or the REPL session
+// for a function that REPL code defined.
 func SessionFromThread(t *starlark.Thread) (*Session, error) {
 	for depth := range t.CallStackDepth() {
 		fn, ok := t.DebugFrame(depth).Callable().(*starlark.Function)
@@ -659,9 +658,6 @@ func SessionFromThread(t *starlark.Thread) (*Session, error) {
 			return v.s, nil
 		}
 		break
-	}
-	if s, ok := t.Local(sessionLocalKey).(*Session); ok {
-		return s, nil
 	}
 	return nil, errNoSession
 }

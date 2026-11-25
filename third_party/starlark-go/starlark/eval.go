@@ -512,7 +512,9 @@ func ExecREPLChunk(f *syntax.File, thread *Thread, globals StringDict) error {
 
 	// -- variant of Program.Init --
 
-	toplevel := makeToplevelFunction(prog.compiled, predeclared)
+	// As in makeExprFunc, Function.Predeclared reports the globals, so a
+	// function that a REPL chunk defines carries the REPL's predeclared entries.
+	toplevel := makeToplevelFunction(prog.compiled, globals)
 
 	// Initialize module globals from parameter.
 	for i, id := range prog.compiled.Globals {

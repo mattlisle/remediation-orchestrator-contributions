@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 
 	"go.temporal.io/sdk/workflow"
@@ -35,10 +36,9 @@ func IsREPLPrintCaptureEnabled(t *starlark.Thread) bool {
 	return enabled && t.Print != nil
 }
 
-// REPLSession is a scriptrt session that is used for REPL environments
-// mostly the same as Session, but you cannot access a session from a REPL session
-// this means you cannot call things like temporal.schedule or register entrypoints
-// from a REPL.
+// REPLSession runs Starlark code for REPL environments. Built-ins called from
+// REPL code act on one session that has no script, so a REPL cannot register
+// entrypoints.
 type REPLSession struct {
 	rt     *Runtime
 	logger *slog.Logger
@@ -46,7 +46,7 @@ type REPLSession struct {
 	tms []ThreadModifier
 
 	// session is the session that built-ins called from REPL code get. It has
-	// no script, so a built-in that needs one returns an error.
+	// no script, so an entrypoint registration returns an error.
 	session *Session
 
 	depScriptLoader *dependencyScriptLoader
@@ -214,7 +214,8 @@ func preprocessREPLInput(code string) string {
 	return code
 }
 
-// constructBuiltIns returns a copy of the Runtime's shared built-ins with help.
+// constructBuiltIns returns a copy of the Runtime's shared built-ins with help
+// and the REPL session, which functions that REPL code defines carry.
 func (s *REPLSession) constructBuiltIns() (starlark.StringDict, error) {
 	shared, err := s.rt.sharedBuiltIns()
 	if err != nil {
@@ -222,6 +223,7 @@ func (s *REPLSession) constructBuiltIns() (starlark.StringDict, error) {
 	}
 	builtIns := maps.Clone(shared)
 	builtIns["help"] = MakeHelpBuiltin(s.rt)
+	builtIns[sessionPredeclaredKey] = sessionValue{s.session}
 	return builtIns, nil
 }
 
@@ -232,7 +234,6 @@ func (s *REPLSession) getThread() *starlark.Thread {
 			s.logger.Info(msg, slog.String("session", "repl"))
 		},
 	}
-	t.SetLocal(sessionLocalKey, s.session)
 	if s.depScriptLoader != nil {
 		loader := s.depScriptLoader
 		stubSession := &Session{
@@ -263,7 +264,8 @@ func (s *REPLSession) GetGlobalNames() []string {
 		return nil
 	}
 
-	return workflow.DeterministicKeys(s.globals)
+	names := workflow.DeterministicKeys(s.globals)
+	return slices.DeleteFunc(names, func(name string) bool { return name == sessionPredeclaredKey })
 }
 
 // GetCompletions returns the module list in JSON format for autocompletion.
