@@ -23,6 +23,7 @@ go_library(
     importpath = "github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptworkflow",
     visibility = ["//visibility:public"],
     deps = [
+        "//internal/weakcache",
         "//sdk/core",
         "//sdk/identity",
         "//sdk/scriptrt",

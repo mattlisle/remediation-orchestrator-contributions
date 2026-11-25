@@ -22,6 +22,7 @@ import (
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
 
+	"github.com/dsx-ai-factory/remediation-orchestrator/internal/weakcache"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/core"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/store"
@@ -54,6 +55,10 @@ type WorkflowRunner struct {
 
 	analysisLog *AnalysisLog
 
+	// tenantRuntimes shares one built runtime among the runs of a tenant
+	// config for as long as a run holds it.
+	tenantRuntimes weakcache.Cache[tenantRuntimeKey, scriptrt.Runtime]
+
 	// runtimeBuilder produces a per-tenant runtime when the script workflow
 	// runs for a non-default tenant. The default tenant uses Runtime directly.
 	runtimeBuilder              RuntimeBuilder
@@ -69,6 +74,11 @@ type WorkflowRunner struct {
 	selectScriptVersionFn       temporalutil.ExecuteActivityFunc[selectScriptVersionArgs, selectScriptVersionResult]
 	resolveDependencyScriptsFn  temporalutil.ExecuteActivityFunc[resolveDependencyScriptsArgs, resolveDependencyScriptsResult]
 	selfCompleteSkipIndexingFn  temporalutil.ExecuteActivityFunc[selfCompleteSkipIndexingWorkflowRunArgs, selfCompleteSkipIndexingWorkflowRunResult]
+}
+
+type tenantRuntimeKey struct {
+	tenantID   string
+	configTOML string
 }
 
 type WorkflowRunnerOption func(*WorkflowRunner)
@@ -194,12 +204,20 @@ func (wr *WorkflowRunner) ResolveRuntime(ctx workflow.Context, ref tenant.Config
 	rt := wr.Runtime
 	defaultTenantIDs := []string{tenant.DefaultTenantID, tenant.DefaultTenantUUID.String(), ""}
 	if result.ConfigTOML != "" && !slices.Contains(defaultTenantIDs, tenantID) {
-		rt, err = wr.runtimeBuilder(result.ConfigTOML)
+		rt, err = wr.tenantRuntime(tenantID, result.ConfigTOML)
 		if err != nil {
 			return ctx, nil, fmt.Errorf("failed to build tenant runtime: %w", err)
 		}
 	}
 	return ctx, rt, nil
+}
+
+// tenantRuntime returns the runtime of the tenant's config, built once and
+// shared while a run holds it.
+func (wr *WorkflowRunner) tenantRuntime(tenantID, configTOML string) (*scriptrt.Runtime, error) {
+	return wr.tenantRuntimes.Get(tenantRuntimeKey{tenantID: tenantID, configTOML: configTOML}, func() (*scriptrt.Runtime, error) {
+		return wr.runtimeBuilder(configTOML)
+	})
 }
 
 // CreateFunctionCallMetricHook returns a FunctionHook that increments a counter per call.
@@ -477,7 +495,7 @@ func (wr *WorkflowRunner) GetScriptWorkflowDefinition() func(ctx workflow.Contex
 
 					defaultTenantIDs := []string{tenant.DefaultTenantID, tenant.DefaultTenantUUID.String(), ""}
 					if result.ConfigTOML != "" && !slices.Contains(defaultTenantIDs, tenantID) {
-						runtime, err = wr.runtimeBuilder(result.ConfigTOML)
+						runtime, err = wr.tenantRuntime(tenantID, result.ConfigTOML)
 						if err != nil {
 							return fmt.Errorf("failed to build tenant runtime: %w", err)
 						}

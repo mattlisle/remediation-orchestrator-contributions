@@ -6,6 +6,8 @@ package scriptworkflow
 import (
 	"context"
 	"fmt"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -138,4 +140,49 @@ func TestResolveRuntime(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestResolveRuntimeReusesTenantRuntime(t *testing.T) {
+	var builds []string
+	wr := &WorkflowRunner{
+		Runtime: scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules()),
+		runtimeBuilder: func(config string) (*scriptrt.Runtime, error) {
+			builds = append(builds, config)
+			return scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules()), nil
+		},
+	}
+	resolve := func(tenantID, config string) *scriptrt.Runtime {
+		t.Helper()
+		env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+		fetch := func(context.Context, getDynamicConfigArgs) (*getDynamicConfigResult, error) {
+			return &getDynamicConfigResult{ConfigTOML: config}, nil
+		}
+		env.RegisterActivityWithOptions(fetch, activity.RegisterOptions{Name: "scriptserver/get_dynamic_config"})
+		wr.getDynamicConfigFn = temporalutil.NewExecuteActivityFunc("scriptserver", "get_dynamic_config", fetch, temporalutil.DefaultFastTimeout)
+		var rt *scriptrt.Runtime
+		env.ExecuteWorkflow(func(ctx workflow.Context) error {
+			var err error
+			_, rt, err = wr.ResolveRuntime(tenantcontext.WithTenantUUID(ctx, tenantID), tenant.ConfigRef{})
+			return err
+		})
+		if err := env.GetWorkflowError(); err != nil {
+			t.Fatal(err)
+		}
+		return rt
+	}
+
+	first := resolve("tenant-a", "config a")
+	if resolve("tenant-a", "config a") != first {
+		t.Error("same tenant and config got a second runtime")
+	}
+	if resolve("tenant-b", "config a") == first {
+		t.Error("another tenant with the same config got the first tenant's runtime")
+	}
+	if resolve("tenant-a", "config b") == first {
+		t.Error("a changed config got the runtime of the old config")
+	}
+	if want := []string{"config a", "config a", "config b"}; !slices.Equal(builds, want) {
+		t.Errorf("builds = %q, want %q", builds, want)
+	}
+	runtime.KeepAlive(first)
 }
