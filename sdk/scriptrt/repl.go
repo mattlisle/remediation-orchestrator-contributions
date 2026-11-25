@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 
@@ -214,16 +213,14 @@ func preprocessREPLInput(code string) string {
 	return code
 }
 
-// constructBuiltIns returns a copy of the Runtime's shared built-ins with help
-// and the REPL session, which functions that REPL code defines carry.
+// constructBuiltIns returns the predeclared built-ins of the REPL session, which
+// functions that REPL code defines carry, plus help.
 func (s *REPLSession) constructBuiltIns() (starlark.StringDict, error) {
-	shared, err := s.rt.sharedBuiltIns()
+	builtIns, err := s.session.predeclared()
 	if err != nil {
 		return nil, err
 	}
-	builtIns := maps.Clone(shared)
 	builtIns["help"] = MakeHelpBuiltin(s.rt)
-	builtIns[sessionPredeclaredKey] = sessionValue{s.session}
 	return builtIns, nil
 }
 
