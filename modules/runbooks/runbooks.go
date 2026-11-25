@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 
 	"go.temporal.io/sdk/workflow"
@@ -307,7 +306,7 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 }
 
 //workflowcheck:ignore ToStarDict is not a workflow function
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"bmc_reset": scriptrt.MakeStarFn(
 			"Reset BMC on a node.",

@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -75,7 +74,7 @@ func (a *activities) print(ctx context.Context, in printArgs) (*printResult, err
 	return &printResult{Message: in.Message}, nil
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"cluster_id": scriptrt.MakeStarFn(
 			"Get the cluster ID.",
@@ -145,6 +144,11 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, message any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
+				l := s.Logger()
 				str := fmt.Sprintf("%+v", message)
 
 				if scriptrt.IsREPLPrintCaptureEnabled(t) {

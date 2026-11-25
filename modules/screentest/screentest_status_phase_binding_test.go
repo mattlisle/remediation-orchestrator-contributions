@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -74,8 +73,8 @@ func runStatusPhaseStarlark(t *testing.T, body string, version *workflow.Version
 	env.RegisterActivityWithOptions(hostname, activity.RegisterOptions{Name: "screentest/get_latest_event_for_all_screen_test_runs"})
 	modules := scriptrt.NewModules(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
-		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(m.Doc(), func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-			return m.ToStarDict(s, logger)
+		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(m.Doc(), func() scriptrt.StarDict {
+			return m.ToStarDict()
 		}, m.StarTypes()...)),
 	)
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), modules)

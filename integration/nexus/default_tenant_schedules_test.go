@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +49,7 @@ func init() {
 	// This provider deliberately does not opt into the default-tenant fallback.
 	modules.RegisterConstruct("scheduleprobe", func(_ *scheduleProbeConfig, _ *modules.Loader, _ modules.Infra, w worker.Worker) (scriptrt.Module, error) {
 		w.RegisterWorkflow(ordinaryProbeSchedule, func(workflow.Context) error { return nil })
-		return &ordinaryScheduleProbe{Module: scriptrt.ModuleFunc("scheduleprobe", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+		return &ordinaryScheduleProbe{Module: scriptrt.ModuleFunc("scheduleprobe", func() scriptrt.StarDict {
 			return scriptrt.StarDict{}
 		})}, nil
 	})

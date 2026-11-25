@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"reflect"
 	"slices"
@@ -111,8 +110,8 @@ func TestPipelineEligibleNodesFilterStarlarkHelpers(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			m.Doc(),
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),
@@ -380,8 +379,8 @@ func TestPipelineDomainThresholdOverrideStarlarkHelpers(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			m.Doc(),
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),
@@ -724,8 +723,8 @@ func TestE2EDynamicThresholdTagsStarlarkHelpers(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			m.Doc(),
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),
@@ -945,7 +944,7 @@ func TestSharedPipelineApplyTransitionBatchLeavesUnresolvableDomainBlank(t *test
 	modules := scriptrt.NewModules(
 		scriptrt.WithModule("slurm", scriptrt.ModuleFunc(
 			"fake slurm module",
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
+			func() scriptrt.StarDict {
 				return scriptrt.StarDict{
 					"get_domain_name": scriptrt.MakeStarFn(
 						"Resolve a fake domain name for tests.",
@@ -969,7 +968,7 @@ func TestSharedPipelineApplyTransitionBatchLeavesUnresolvableDomainBlank(t *test
 		)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			"fake screentest module",
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
+			func() scriptrt.StarDict {
 				return scriptrt.StarDict{
 					"batch_apply_node_transition": scriptrt.MakeStarFn(
 						"Capture batch transition inputs for tests.",

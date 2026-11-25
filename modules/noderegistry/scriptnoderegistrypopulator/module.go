@@ -6,7 +6,6 @@ package scriptnoderegistrypopulator
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 
 	"go.temporal.io/sdk/workflow"
 
@@ -90,7 +89,7 @@ const (
 	OptKeyDataSource = "data_source"
 )
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"set_noderegistry_populator": scriptrt.MakeStarFn(
 			"Sets the node registry populator callback",
@@ -102,12 +101,16 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, skipIndexing bool, dataSource string) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				opts := map[string]any{
 					OptKeySkipIndexing: skipIndexing,
 					OptKeyDataSource:   dataSource,
 				}
 
-				err := m.registerEntrypoint(
+				err = m.registerEntrypoint(
 					s,
 					wf.Spec,
 					callbackName,

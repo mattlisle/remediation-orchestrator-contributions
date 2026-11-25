@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -49,7 +48,7 @@ func TestNewModuleRegistersGeneratedUnaryMethods(t *testing.T) {
 		t.Errorf("streaming RPC was registered as an activity")
 	}
 
-	functions := module.ToStarDict(nil, nil)
+	functions := module.ToStarDict()
 	for _, name := range []string{"retry_policy", "no_retry", "retry_until_timeout", "version", "admin_power_control", "admin_bmc_reset", "insert_machine_health_report", "remove_machine_health_report", "trigger_dpu_reprovisioning"} {
 		if _, ok := functions[name]; !ok {
 			t.Errorf("%s Starlark value was not exposed", name)
@@ -118,7 +117,7 @@ func TestNewModuleUsesOptions(t *testing.T) {
 		t.Errorf("nico/grpc/test_method was not registered")
 	}
 
-	functions := module.ToStarDict(nil, nil)
+	functions := module.ToStarDict()
 	if actual, expected := len(functions), 5; actual != expected {
 		t.Errorf("Starlark value count = %d, expected %d", actual, expected)
 	}
@@ -335,7 +334,7 @@ func TestTypedRequestResolvesSecretsOnlyInsideActivity(t *testing.T) {
 	}
 	types := append([]scriptrt.StarType{scriptrt.MakeStarType(module.Doc(), module), common.StarlarkRetryPolicyType()}, module.StarTypes()...)
 	runtime := scriptrt.NewRuntimeWithModules(logger, scriptrt.NewModules(scriptrt.WithModule("nico", scriptrt.ModuleFunc(
-		"Test NICo namespace.", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		"Test NICo namespace.", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"grpc": scriptrt.MakeStarValue(module.Doc(), module)}
 		}, types...,
 	))))
@@ -400,7 +399,7 @@ func newModuleRuntime(t *testing.T, module *Module) *scriptrt.Runtime {
 	t.Helper()
 	types := append([]scriptrt.StarType{scriptrt.MakeStarTypeWithName(module.Doc(), module, "nico.grpc"), common.StarlarkRetryPolicyType()}, module.StarTypes()...)
 	return scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("nico", scriptrt.ModuleFunc(
-		"Module test namespace.", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		"Module test namespace.", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"grpc": scriptrt.MakeStarValue(module.Doc(), module)}
 		}, types...,
 	))))

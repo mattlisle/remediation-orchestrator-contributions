@@ -16,7 +16,7 @@ import (
 
 // Register a handler for Nebius maintenance events.  Takes a callback name,
 // a workflow handle, and an optional instance filter function.
-func onMaintenanceEventStarFn(nm *module, s *scriptrt.Session) scriptrt.StarFn {
+func onMaintenanceEventStarFn(nm *module) scriptrt.StarFn {
 	return scriptrt.MakeStarFn(
 		"Register a handler for Nebius maintenance events, with an optional filter function.",
 		[]scriptrt.Param{
@@ -27,6 +27,10 @@ func onMaintenanceEventStarFn(nm *module, s *scriptrt.Session) scriptrt.StarFn {
 		},
 		[]scriptrt.Return{},
 		func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, instanceFilterFn *starlark.Function, excludeInstanceFn *starlark.Function) error {
+			s, err := scriptrt.SessionFromThread(t)
+			if err != nil {
+				return err
+			}
 			// Prevent calling this from inside a Temporal workflow.  Only
 			// allowed at the top level of a script.
 			if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {

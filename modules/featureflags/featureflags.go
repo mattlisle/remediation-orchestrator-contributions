@@ -111,7 +111,7 @@ func (fm *Module) StarTypes() []scriptrt.StarType {
 	return []scriptrt.StarType{}
 }
 
-func (fm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (fm *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"is_enabled": scriptrt.MakeStarFn(
 			"Check if a feature flag is enabled.",

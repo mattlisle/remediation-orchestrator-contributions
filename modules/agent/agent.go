@@ -470,7 +470,7 @@ func (mod *Module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (mod *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (mod *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"execute": scriptrt.MakeStarFn(
 			"run an ai agent with tools from registry or inline definitions",
@@ -487,7 +487,11 @@ func (mod *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.Star
 			[]scriptrt.Return{
 				{Name: "result", Doc: "The choice the agent made"},
 			},
-			func(ctx workflow.Context, prompt string, choices map[string]string, tools []interface{}, toolParams map[string]map[string]any, label string, debugMetadata map[string]interface{}, reflectGaps bool, reflectHandoff bool) (*AgentWorkflowResults, error) {
+			func(ctx workflow.Context, t *starlark.Thread, prompt string, choices map[string]string, tools []interface{}, toolParams map[string]map[string]any, label string, debugMetadata map[string]interface{}, reflectGaps bool, reflectHandoff bool) (*AgentWorkflowResults, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				timeoutResultVersion := workflow.GetVersion(ctx, agentExecuteTimeoutResultVersionKey, workflow.DefaultVersion, 1)
 				if label == "" {
 					label = "default"

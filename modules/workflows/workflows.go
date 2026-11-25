@@ -5,7 +5,6 @@ package workflows
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
 
@@ -48,7 +47,7 @@ func (wm *workflowsModule) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (wm *workflowsModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (wm *workflowsModule) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"register_workflow": scriptrt.MakeStarFn(
 			"Register a workflow.",
@@ -73,11 +72,15 @@ func (wm *workflowsModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) scrip
 				maxConcurrency int,
 				circuitBreaker map[string]any,
 			) (*Workflow, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return nil, fmt.Errorf("cannot call register_workflow in a temporal workflow")
 				}
 
-				if err := s.ValidateWorkflowDocstring(mainFn); err != nil {
+				if err = s.ValidateWorkflowDocstring(mainFn); err != nil {
 					return nil, fmt.Errorf("invalid docstring for workflow function %s: %w", mainFn.Name(), err)
 				}
 

@@ -6,7 +6,6 @@ package replserver
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -782,7 +781,7 @@ func newTenantREPLEnv(t *testing.T, modules map[string]scriptrt.Module) (*testsu
 func fakeTenantModule(response string) scriptrt.Module {
 	return scriptrt.ModuleFunc(
 		"A test tenant module.",
-		func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		func() scriptrt.StarDict {
 			return scriptrt.StarDict{
 				"greeting": scriptrt.MakeStarFn(
 					"Returns a greeting.",

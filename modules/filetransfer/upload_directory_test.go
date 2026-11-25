@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -412,7 +411,7 @@ func TestUploadDirectoryPublicAPIs(t *testing.T) {
 		t.Fatalf("NewModule() error = %v", err)
 	}
 
-	dict := module.ToStarDict(&scriptrt.Session{}, slogt.New(t))
+	dict := module.ToStarDict()
 	if len(dict) != 2 {
 		t.Fatalf("ToStarDict() function count = %d, want 2", len(dict))
 	}
@@ -428,8 +427,8 @@ func TestUploadDirectoryPublicAPIs(t *testing.T) {
 
 	modules := scriptrt.NewModules(scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 		module.Doc(),
-		func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-			return module.ToStarDict(session, logger)
+		func() scriptrt.StarDict {
+			return module.ToStarDict()
 		},
 	)))
 	runtime := scriptrt.NewRuntimeWithModules(slogt.New(t), modules)

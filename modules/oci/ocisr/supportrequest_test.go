@@ -6,7 +6,6 @@ package ocisr
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -41,7 +40,7 @@ func TestClosedIncidentStopsSubscriptionWhileWorkflowRemainsOpen(t *testing.T) {
 				createSrSignalFn: signalstore.CreatePollerSignalFunc(temporalutil.NewExecuteActivityFunc[signalstore.CreatePollerSignalArgs, signalstore.CreateSignalResult]("test", "create", nil, temporalutil.DefaultFastTimeout)),
 				removeSrSignalFn: signalstore.RemovePollerSignalFunc(temporalutil.NewExecuteActivityFunc[signalstore.RemoveSignalArgs, signalstore.RemoveSignalResult]("test", "remove", nil, temporalutil.DefaultFastTimeout)),
 			}
-			request.rt = scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("incident", scriptrt.ModuleFunc("incident", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+			request.rt = scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("incident", scriptrt.ModuleFunc("incident", func() scriptrt.StarDict {
 				return scriptrt.StarDict{"request": scriptrt.MakeStarValue("Synthetic support request.", request)}
 			}, (&Module{}).StarTypes()...))))
 			session, err := request.rt.LoadScript(&scriptrt.Script{Name: "incident.star", Contents: `

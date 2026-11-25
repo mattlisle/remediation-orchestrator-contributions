@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -239,7 +238,7 @@ func runtimeWithREST(t *testing.T, client RESTClient) (*scriptrt.Runtime, *worke
 	}
 	types := append([]scriptrt.StarType{scriptrt.MakeStarTypeWithName(module.Doc(), module, "nico.rest"), common.StarlarkRetryPolicyType()}, module.StarTypes()...)
 	runtime := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("nico", scriptrt.ModuleFunc(
-		"Module test namespace.", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		"Module test namespace.", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"rest": scriptrt.MakeStarValue(module.Doc(), module)}
 		}, types...,
 	))))

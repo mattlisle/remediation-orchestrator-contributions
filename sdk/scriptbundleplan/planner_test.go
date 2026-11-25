@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -481,7 +480,7 @@ func testPayload(requiredModules []string) scriptbundle.ScriptBundlePayload {
 }
 
 func emptyModule() scriptrt.Module {
-	return scriptrt.ModuleFunc("", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+	return scriptrt.ModuleFunc("", func() scriptrt.StarDict {
 		return scriptrt.StarDict{}
 	})
 }

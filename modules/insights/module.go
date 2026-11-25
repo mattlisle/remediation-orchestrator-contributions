@@ -93,7 +93,7 @@ func (mod *Module) Doc() string {
 	return "The insights module runs on a schedule to produce insights from the Slurm and History data."
 }
 
-func (mod *Module) ToStarDict(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
+func (mod *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get_allowed_tags": scriptrt.MakeStarFn(
 			"Get the list of allowed Slurm drain reason tags for break/fix automation. Returns an empty list if no configuration exists.",

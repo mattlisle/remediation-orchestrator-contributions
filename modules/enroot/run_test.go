@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -408,8 +407,8 @@ func TestEnrootRunStarlarkBinding(t *testing.T) {
 	module := mustNewTestModule(t, executor, nil)
 	modules := scriptrt.NewModules(scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 		module.Doc(),
-		func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-			return module.ToStarDict(session, logger)
+		func() scriptrt.StarDict {
+			return module.ToStarDict()
 		},
 		module.StarTypes()...,
 	)))
@@ -475,8 +474,8 @@ func executeEnrootStarlark(t *testing.T, module *Module, contents string) error 
 	t.Helper()
 	modules := scriptrt.NewModules(scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 		module.Doc(),
-		func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-			return module.ToStarDict(session, logger)
+		func() scriptrt.StarDict {
+			return module.ToStarDict()
 		},
 		module.StarTypes()...,
 	)))

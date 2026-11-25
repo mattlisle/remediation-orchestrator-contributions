@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"time"
 
@@ -341,7 +340,7 @@ func (m *Module) BulkRemoveNodeLabels(ctx workflow.Context, nodes, keys []string
 	return &BulkNodeMutationResult{Failures: result.Failures}, nil
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	members := scriptrt.StarDict{
 		"check_connectivity": scriptrt.MakeStarFn(
 			"Verify Kubernetes server discovery and bounded node and pod list access for one configured context.",
@@ -691,6 +690,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, cluster, taintKey string, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_taint in a temporal workflow")
 				}
@@ -719,6 +722,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, cluster string, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_cordon in a temporal workflow")
 				}
@@ -747,6 +754,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, cluster string, gvr *GVR, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_cr_created in a temporal workflow")
 				}
@@ -779,6 +790,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, cluster string, gvr *GVR, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_external_remediation in a temporal workflow")
 				}
@@ -810,6 +825,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, gvr *GVR, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_external_remediation_all_configured_clusters in a temporal workflow")
 				}

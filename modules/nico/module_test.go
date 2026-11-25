@@ -51,7 +51,7 @@ func TestNamespacesMatchConfiguredAPIs(t *testing.T) {
 					t.Errorf("Close() error = %v", closeErr)
 				}
 			})
-			dict := module.ToStarDict(nil, nil)
+			dict := module.ToStarDict()
 			_, hasREST := dict["rest"]
 			_, hasGRPC := dict["grpc"]
 			_, hasLegacy := dict["list_machines"]

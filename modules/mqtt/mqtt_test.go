@@ -4,7 +4,6 @@
 package mqtt
 
 import (
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -83,8 +82,8 @@ func TestOnMachineStateRegisters(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("mqtt", scriptrt.ModuleFunc(
 			"mqtt module",
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),

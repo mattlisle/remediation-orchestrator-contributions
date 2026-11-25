@@ -6,7 +6,6 @@ package nebius
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -201,7 +200,7 @@ func TestWaitForMaintenanceEventOutsideWorkflow(t *testing.T) {
 func maintenanceWaitScript(t *testing.T, m *module, call string) (*scriptrt.Runtime, *starlark.Function) {
 	t.Helper()
 	modules := scriptrt.NewModules(scriptrt.WithModule("nebius", scriptrt.ModuleFunc(m.Doc(),
-		func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		func() scriptrt.StarDict {
 			return scriptrt.StarDict{"wait_for_maintenance_event": waitForMaintEvtStarFn(m)}
 		})))
 	runtime := scriptrt.NewRuntimeWithModules(slogt.New(t), modules)

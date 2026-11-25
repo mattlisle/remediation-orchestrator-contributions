@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log/slog"
 
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/temporal"
@@ -42,7 +41,7 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"ParentClosePolicy": scriptrt.MakeStarValue("Temporal policies controlling a child when its parent closes.", &parentClosePolicyConstants{}),
 		"run_workflow": scriptrt.MakeStarFn(

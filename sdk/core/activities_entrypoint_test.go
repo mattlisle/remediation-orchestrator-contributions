@@ -6,7 +6,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -289,7 +288,7 @@ const getEntrypointsFromStoreActivityName = "core/get_entrypoints_from_store"
 func testScheduleRegistrar() *scriptrt.Modules {
 	return scriptrt.NewModules(scriptrt.WithModule("testmod", scriptrt.ModuleFunc(
 		"Test-only helper for registering a schedule entrypoint.",
-		func(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		func() scriptrt.StarDict {
 			return scriptrt.StarDict{
 				"register": scriptrt.MakeStarFn(
 					"Register the given function as a schedule entrypoint under its own name.",
@@ -297,7 +296,11 @@ func testScheduleRegistrar() *scriptrt.Modules {
 						{Name: "fn", Doc: "The Starlark function to register."},
 					},
 					[]scriptrt.Return{},
-					func(_ *starlark.Thread, fn *starlark.Function) error {
+					func(t *starlark.Thread, fn *starlark.Function) error {
+						s, err := scriptrt.SessionFromThread(t)
+						if err != nil {
+							return err
+						}
 						wf, err := s.RegisterWorkflow(fn, nil, nil, nil, nil, 5, nil)
 						if err != nil {
 							return err

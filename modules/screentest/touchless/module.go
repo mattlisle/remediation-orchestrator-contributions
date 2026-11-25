@@ -24,7 +24,6 @@ package touchless
 
 import (
 	"fmt"
-	"log/slog"
 
 	"go.temporal.io/sdk/workflow"
 
@@ -170,7 +169,7 @@ func (m *Module) runPipeline(ctx workflow.Context, spec *pipelineSpec, scope pip
 // ToStarDict implements scriptrt.Module, exposing the primitives the
 // Starlark engine sequences; conditions accumulate across the tick so
 // flush_notifications is the one place raise/clear pairing happens
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"begin_tick": scriptrt.MakeStarFn(
 			"The tick preamble and its one snapshot: resolves the pipeline from the registered workflow this run executes, verifies the assembly and the cluster's role contract, mints the tick's pipeline run id, then reads threshold overrides for every phase, launch stamps, and run participation. Later primitives take the returned handle.",

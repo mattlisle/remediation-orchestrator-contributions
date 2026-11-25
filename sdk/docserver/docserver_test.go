@@ -6,7 +6,6 @@ package docserver
 import (
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -67,7 +66,7 @@ func TestDocsRoutesRejectPost(t *testing.T) {
 func TestServeStarlarkDocsJSON(t *testing.T) {
 	rt := scriptrt.NewRuntime(slogt.New(t))
 	rt.LoadModules(scriptrt.NewModules(
-		scriptrt.WithModule("testmod", scriptrt.ModuleFunc("test module", func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+		scriptrt.WithModule("testmod", scriptrt.ModuleFunc("test module", func() scriptrt.StarDict {
 			return scriptrt.StarDict{
 				"do_thing": scriptrt.MakeStarFn("Does a thing.", []scriptrt.Param{}, []scriptrt.Return{}, func(t *starlark.Thread) error {
 					return nil

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -141,7 +140,7 @@ func (tempDirFileSource) OpenFile(_ context.Context, _, internalID string) (io.R
 
 func NewTestingModule() Module {
 	return ModuleFunc("This module provides utilities for testing.",
-		func(s *Session, l *slog.Logger) StarDict {
+		func() StarDict {
 			return StarDict{
 				"assert": MakeStarFn(
 					"Asserts.",
@@ -293,8 +292,8 @@ func NewTestingModuleWithConfig(w worker.Worker, config *TestingModuleConfig) Mo
 	starTypes := baseModule.(HasStarTypes).StarTypes()
 
 	module := ModuleFunc("This module provides utilities for testing.",
-		func(s *Session, l *slog.Logger) StarDict {
-			baseDict := baseModule.ToStarDict(s, l)
+		func() StarDict {
+			baseDict := baseModule.ToStarDict()
 
 			if config != nil && (config.RegisterMemoryFileSource || config.RegisterDiskFileSource) {
 				baseDict["create_file"] = MakeStarFn(

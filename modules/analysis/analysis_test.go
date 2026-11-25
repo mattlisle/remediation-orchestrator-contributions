@@ -113,7 +113,7 @@ func executeActivity[A any, R any](t *testing.T, fn func(context.Context, A) (*R
 }
 
 func TestModule_ExposesSurvivingFunctionSignatures(t *testing.T) {
-	got := (&Module{}).ToStarDict(nil, nil)
+	got := (&Module{}).ToStarDict()
 	type argSignature struct {
 		name         string
 		typeName     string

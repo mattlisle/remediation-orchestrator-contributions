@@ -4,7 +4,6 @@
 package bindings_test
 
 import (
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -270,7 +269,7 @@ func newBindingsRuntime(t *testing.T) *scriptrt.Runtime {
 	module := &constructorModule{catalog: catalog}
 	types := append([]scriptrt.StarType{scriptrt.MakeStarTypeWithName("NICo gRPC constructors.", module, "nico.grpc")}, catalog.StarTypes()...)
 	return scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("nico", scriptrt.ModuleFunc(
-		"Constructor test namespace.", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		"Constructor test namespace.", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"grpc": scriptrt.MakeStarValue("", module)}
 		}, types...,
 	))))

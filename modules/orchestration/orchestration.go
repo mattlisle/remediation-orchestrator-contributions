@@ -6,7 +6,6 @@ package orchestration
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -127,7 +126,7 @@ func (c *Controller) StarTypes() []scriptrt.StarType {
 }
 
 // ToStarDict exposes on_fact under the fact-driven workflow module's namespace.
-func (c *Controller) ToStarDict(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (c *Controller) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"on_fact": scriptrt.MakeStarFn(
 			"Register a workflow for a provider fact during top-level script loading.",
@@ -141,6 +140,10 @@ func (c *Controller) ToStarDict(s *scriptrt.Session, _ *slog.Logger) scriptrt.St
 			nil,
 			// Registration runs outside Temporal and needs the thread to enforce top-level use.
 			func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, source string, factValue starlark.Value, match starlark.Value) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_fact from a temporal workflow")
 				}
@@ -201,7 +204,7 @@ func (c *Controller) OnFact(s *scriptrt.Session, callbackName string, wf *workfl
 	if trigger.Source != trigger.Fact.System {
 		return fmt.Errorf("on_fact fact %s.%s belongs to source %q, not %q", trigger.Fact.System, trigger.FactName, trigger.Fact.System, trigger.Source)
 	}
-	if !s.ModuleLoaded(trigger.Source) {
+	if !s.Runtime().ModuleLoaded(trigger.Source) {
 		return fmt.Errorf("on_fact source %q is not loaded", trigger.Source)
 	}
 	if wf == nil || wf.Spec == nil || wf.Spec.MainFn == nil {

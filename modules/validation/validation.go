@@ -77,7 +77,7 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		aggregateResultsToFileMethodName: scriptrt.MakeStarFn(
 			"Aggregate results from a list of node validation result files into a single file.",

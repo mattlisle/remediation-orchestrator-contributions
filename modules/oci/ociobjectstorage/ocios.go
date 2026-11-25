@@ -5,7 +5,6 @@ package ociobjectstorage
 
 import (
 	"fmt"
-	"log/slog"
 
 	"go.temporal.io/sdk/workflow"
 
@@ -76,7 +75,7 @@ func (m *Module) Doc() string {
 	return "This module provides utilities for interacting with OCI core APIs."
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"create_preauthenticated_request_url": scriptrt.MakeStarFn(
 			"Create a preauthenticated request URL for a given OCI instance.",

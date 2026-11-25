@@ -5,7 +5,6 @@ package patterns
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/workflow"
@@ -72,7 +71,7 @@ func (s *SpawnEventSource) Hash() (uint32, error) {
 // spawnAttrs provides the Starlark binding for patterns.spawn().
 // The Starlark version clones the thread so each coroutine gets its own
 // workflow.Context (Temporal forbids sharing contexts across coroutines).
-func (m *Module) spawnAttrs(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) spawnAttrs() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"spawn": scriptrt.MakeStarFn(
 			"Launch a function asynchronously in a Temporal coroutine. Returns an event source that fires when the function completes. Use with patterns.select() or patterns.wait() to collect the result.",
@@ -83,6 +82,10 @@ func (m *Module) spawnAttrs(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDi
 				{Name: "event_source", Doc: "An event source that fires when the function completes. p.value in handlers is the function's return value."},
 			},
 			func(t *starlark.Thread, fn any) (*SpawnEventSource, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				ctx, ok := scriptrt.TemporalWorkflowContextFromThread(t)
 				if !ok {
 					return nil, fmt.Errorf("spawn must be called within a temporal context")

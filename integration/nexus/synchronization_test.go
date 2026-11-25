@@ -5,7 +5,6 @@ package nexus_test
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -37,7 +36,7 @@ const (
 // newNexusTestSynchronization uses recorded workflow signals and memo updates
 // to coordinate integration tests without external blocking activities.
 func newNexusTestSynchronization() scriptrt.Module {
-	return scriptrt.ModuleFunc("testsync", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+	return scriptrt.ModuleFunc("testsync", func() scriptrt.StarDict {
 		return scriptrt.StarDict{
 			"wait": scriptrt.MakeStarFn(
 				"Wait for the test driver to continue.",

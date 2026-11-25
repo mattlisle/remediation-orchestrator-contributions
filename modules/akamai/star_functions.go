@@ -4,15 +4,13 @@
 package akamai
 
 import (
-	"log/slog"
-
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
 )
 
-func (m *module) ToStarDict(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+func (m *module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"list_instances": scriptrt.MakeStarFn("Read one page of Linode inventory for a stack-owned registry collector; inspect page issues before publishing.", pageParams, []scriptrt.Return{{Name: "page", Doc: "Instances, pagination metadata, and rejected rows."}},
 			func(ctx workflow.Context, pageNumber, pageSize int64) (*InstancePage, error) {

@@ -6,7 +6,6 @@ package firebird
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -121,8 +120,8 @@ func TestMaintenancePollersPreserveCallbackPolicies(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 			m.Doc(),
-			func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(session, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),
@@ -330,8 +329,8 @@ func TestOnMaintenanceEventRejectsAmbiguousSerializedWorkflowID(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 			m.Doc(),
-			func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(session, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),
@@ -366,8 +365,8 @@ func TestOnMaintenanceEventRejectsInvalidSerializedWorkflowIDKey(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 			m.Doc(),
-			func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(session, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),

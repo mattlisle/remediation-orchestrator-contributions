@@ -6,7 +6,6 @@ package kv
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.temporal.io/sdk/workflow"
@@ -56,7 +55,7 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 }
 
 // ToStarDict implements scriptrt.Module.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get": scriptrt.MakeStarFn(
 			"Get a value by collection and key.",

@@ -6,7 +6,6 @@ package nebius
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules"
@@ -325,14 +324,14 @@ func (nm *module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (nm *module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (nm *module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"list_instances":             listInstancesStarFn(nm),
 		"stop_instance":              stopInstanceStarFn(nm),
 		"start_instance":             startInstanceStarFn(nm),
 		"get_instance_by_name":       getInstanceByNameStarFn(nm),
 		"get_instance_by_id":         getInstanceByIdStarFn(nm),
-		"on_maintenance_event":       onMaintenanceEventStarFn(nm, s),
+		"on_maintenance_event":       onMaintenanceEventStarFn(nm),
 		"reset_instance":             resetInstanceStarFn(nm),
 		"wait_for_maintenance_event": waitForMaintEvtStarFn(nm),
 		"set_instance_unhealthy":     setInstanceUnhealthyStarFn(nm),

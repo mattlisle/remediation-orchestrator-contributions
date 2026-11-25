@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -1855,8 +1854,8 @@ slurm.on_drain_node("test_callback", wf, "0s")
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("slurm", scriptrt.ModuleFunc(
 			"slurm module",
-			func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-				return slurmModule.ToStarDict(s, l)
+			func() scriptrt.StarDict {
+				return slurmModule.ToStarDict()
 			},
 			slurmModule.StarTypes()...,
 		)),

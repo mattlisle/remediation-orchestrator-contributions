@@ -39,6 +39,6 @@ func (m *Module) Doc() string {
 }
 
 // ToStarDict implements scriptrt.Module. No starlark API exposed for now.
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{}
 }

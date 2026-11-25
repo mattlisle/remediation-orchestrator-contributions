@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -520,8 +519,8 @@ func nodeMutationScript(t *testing.T, module *Module, body string) (*scriptrt.Ru
 			scriptrt.WithBuiltin(workflows.NewModule(nil)),
 			scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 				"kubernetes module",
-				func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-					return module.ToStarDict(session, logger)
+				func() scriptrt.StarDict {
+					return module.ToStarDict()
 				},
 				module.StarTypes()...,
 			)),

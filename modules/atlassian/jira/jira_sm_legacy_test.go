@@ -6,7 +6,6 @@ package jira
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -510,7 +509,7 @@ func TestWaitForChangeRetryReceivesOriginalRequest(t *testing.T) {
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 		scriptrt.WithBuiltin(scriptrt.ModuleFunc(
 			"Test callback capture.",
-			func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+			func() scriptrt.StarDict {
 				return scriptrt.StarDict{
 					"capture_request": scriptrt.MakeStarFn(
 						"Capture a request.",
@@ -593,7 +592,7 @@ func TestWaitForChangeReusesRegistration(t *testing.T) {
 	created, removed := 0, 0
 	callbacks := 0
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithBuiltin(scriptrt.ModuleFunc(
-		"Test retry callback.", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+		"Test retry callback.", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"retry_pause": scriptrt.MakeStarFn("Allow a signal during the retry callback.", nil, []scriptrt.Return{{Name: "retry"}}, func(ctx workflow.Context) (bool, error) {
 				callbacks++
 				if callbacks == 2 {

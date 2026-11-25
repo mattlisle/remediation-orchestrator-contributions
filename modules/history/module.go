@@ -97,7 +97,7 @@ func (mod *Module) GetTicketPrefixURLMap() map[string]TicketSettings {
 	return mod.ticketPrefixURLMap
 }
 
-func (mod *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (mod *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"record_v2": scriptrt.MakeStarFn(
 			"Records a node history event.",

@@ -6,7 +6,6 @@ package patterns
 import (
 	"fmt"
 	"hash/fnv"
-	"log/slog"
 	"maps"
 	"slices"
 
@@ -23,17 +22,17 @@ func (m *Module) Doc() string {
 	`
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	d := make(scriptrt.StarDict)
-	maps.Copy(d, m.expressionAttrs(s, l))
-	maps.Copy(d, m.selectAttrs(s, l))
-	maps.Copy(d, m.sequenceAttrs(s, l))
-	maps.Copy(d, m.switchAttrs(s, l))
-	maps.Copy(d, m.spawnAttrs(s, l))
-	maps.Copy(d, m.timeoutAttrs(s, l))
-	maps.Copy(d, m.waitAttrs(s, l))
-	maps.Copy(d, m.semaphoreAttrs(s, l))
-	maps.Copy(d, m.poolAttrs(s, l))
+	maps.Copy(d, m.expressionAttrs())
+	maps.Copy(d, m.selectAttrs())
+	maps.Copy(d, m.sequenceAttrs())
+	maps.Copy(d, m.switchAttrs())
+	maps.Copy(d, m.spawnAttrs())
+	maps.Copy(d, m.timeoutAttrs())
+	maps.Copy(d, m.waitAttrs())
+	maps.Copy(d, m.semaphoreAttrs())
+	maps.Copy(d, m.poolAttrs())
 	return d
 }
 

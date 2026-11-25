@@ -161,7 +161,7 @@ func TestValidateEventType(t *testing.T) {
 // forget to bind. Scripts reach for these as history.<TYPE>, and a missing one is an attribute
 // error at run time rather than a build failure.
 func TestEveryDeclaredEventTypeIsExposedToStarlark(t *testing.T) {
-	exposed := (&Module{}).ToStarDict(nil, nil)
+	exposed := (&Module{}).ToStarDict()
 	for _, eventType := range EventTypes() {
 		if _, ok := exposed[eventType]; !ok {
 			t.Errorf("%s is declared but not in ToStarDict, so history.%s is undefined in scripts", eventType, eventType)

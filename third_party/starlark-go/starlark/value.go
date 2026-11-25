@@ -738,6 +738,10 @@ func (fn *Function) Truth() Bool           { return true }
 // variables so far defined in the function's module.
 func (fn *Function) Globals() StringDict { return fn.module.makeGlobalDict() }
 
+// Predeclared returns the predeclared names of the function's module, as
+// given to the program that made the function.
+func (fn *Function) Predeclared() StringDict { return fn.module.predeclared }
+
 func (fn *Function) Position() syntax.Position { return fn.funcode.Pos }
 func (fn *Function) NumParams() int            { return fn.funcode.NumParams }
 func (fn *Function) NumKwonlyParams() int      { return fn.funcode.NumKwonlyParams }

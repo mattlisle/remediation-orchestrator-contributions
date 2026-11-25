@@ -750,7 +750,7 @@ func (m *Module) ScheduleSpecs(taskQueue string) []client.ScheduleOptions {
 	return specs
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	fns := scriptrt.StarDict{
 		"reset_node": scriptrt.MakeStarFn(
 			"Reset a node. (use BMC or CSP APIs to reset the machine hardware, colloquially 'power reset')",
@@ -761,7 +761,12 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			[]scriptrt.Return{
 				{Name: "result", Doc: "The result of the reset node operation."},
 			},
-			func(ctx workflow.Context, node string, failOnLostNode bool) (*ResetNodeResult, error) {
+			func(ctx workflow.Context, t *starlark.Thread, node string, failOnLostNode bool) (*ResetNodeResult, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
+				l := s.Logger()
 				return m.ResetNode(ctx, l, node, failOnLostNode)
 			},
 		),
@@ -771,7 +776,12 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 				{Name: "node", Doc: "The name of the node to restart."},
 			},
 			[]scriptrt.Return{},
-			func(ctx workflow.Context, node string) error {
+			func(ctx workflow.Context, t *starlark.Thread, node string) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
+				l := s.Logger()
 				if node == "" {
 					return fmt.Errorf("node is required")
 				}
@@ -811,7 +821,12 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 				{Name: "node", Doc: "The name of the node to terminate."},
 			},
 			[]scriptrt.Return{},
-			func(ctx workflow.Context, node string) error {
+			func(ctx workflow.Context, t *starlark.Thread, node string) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
+				l := s.Logger()
 				if node == "" {
 					return fmt.Errorf("node is required")
 				}
@@ -878,7 +893,12 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			[]scriptrt.Return{
 				{Name: "success", Doc: "Whether the device was removed from BCM successfully."},
 			},
-			func(ctx workflow.Context, node string) (bool, error) {
+			func(ctx workflow.Context, t *starlark.Thread, node string) (bool, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return false, err
+				}
+				l := s.Logger()
 				success, err := m.removeDeviceWhenDown(ctx, node)
 				if err != nil {
 					return false, err
@@ -896,7 +916,12 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			[]scriptrt.Return{
 				{Name: "success", Doc: "Whether the node was powered on successfully."},
 			},
-			func(ctx workflow.Context, node string) (bool, error) {
+			func(ctx workflow.Context, t *starlark.Thread, node string) (bool, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return false, err
+				}
+				l := s.Logger()
 				if node == "" {
 					return false, fmt.Errorf("node is required")
 				}
@@ -950,7 +975,12 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			[]scriptrt.Return{
 				{Name: "success", Doc: "Whether the node was powered off successfully."},
 			},
-			func(ctx workflow.Context, node string) (bool, error) {
+			func(ctx workflow.Context, t *starlark.Thread, node string) (bool, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return false, err
+				}
+				l := s.Logger()
 				if node == "" {
 					return false, fmt.Errorf("node is required")
 				}
@@ -1002,10 +1032,15 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 				{Name: "nodes", Doc: "The names of the nodes to recreate."},
 			},
 			[]scriptrt.Return{},
-			func(ctx workflow.Context, nodes []string) error {
+			func(ctx workflow.Context, t *starlark.Thread, nodes []string) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
+				l := s.Logger()
 				logger := l.With("nodes", nodes)
 
-				_, err := m.bulkRecreateFn(ctx, bulkRecreateArgs{Nodes: nodes}).Get(ctx)
+				_, err = m.bulkRecreateFn(ctx, bulkRecreateArgs{Nodes: nodes}).Get(ctx)
 				if err != nil {
 					return fmt.Errorf("failed to recreate nodes: %w", err)
 				}
@@ -1340,6 +1375,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, excludeNodeFn *starlark.Function, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_available_oci_node in a temporal workflow")
 				}

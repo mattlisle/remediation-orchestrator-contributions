@@ -5,7 +5,6 @@ package firebird
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	temporalclient "go.temporal.io/sdk/client"
@@ -177,7 +176,7 @@ func (m *module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (m *module) ToStarDict(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
+func (m *module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"list_bms":                      listBMsStarFn(m),
 		"list_tenant_bms":               listTenantBMsStarFn(m),
@@ -193,7 +192,7 @@ func (m *module) ToStarDict(session *scriptrt.Session, logger *slog.Logger) scri
 		"ack_maintenance_event":         ackMaintenanceEventStarFn(m),
 		"ack_maintenance_events_for_bm": ackMaintenanceEventsForBMStarFn(m),
 		"wait_for_maintenance_event":    waitForMaintenanceEventStarFn(m),
-		"on_maintenance_event":          onMaintenanceEventStarFn(m, session),
+		"on_maintenance_event":          onMaintenanceEventStarFn(m),
 	}
 }
 

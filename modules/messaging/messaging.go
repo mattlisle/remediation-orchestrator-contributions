@@ -4,8 +4,6 @@
 package messaging
 
 import (
-	"log/slog"
-
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/wfutil"
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
@@ -90,7 +88,7 @@ func elementFn(doc string, fn func(...Option) *Revision) scriptrt.StarValue {
 		})
 }
 
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"field": scriptrt.MakeStarFn("Create a field revision.",
 			[]scriptrt.Param{

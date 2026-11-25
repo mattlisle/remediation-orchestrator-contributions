@@ -51,7 +51,14 @@ var (
 	temporalLocalKey             = "temporal-context"
 	localStorageInWorkflowCtxKey = "workflow-context-local-storage"
 	metadataValidationLocalKey   = "metadata-validation"
+	sessionLocalKey              = "script-session"
 )
+
+// sessionPredeclaredKey holds the session in the predeclared dict of each
+// session. It is not an identifier, so no script can name it.
+const sessionPredeclaredKey = "@session"
+
+var errNoSession = errors.New("no script session: the built-in was not called from script code")
 
 const (
 	MetricStarlarkFunctionCallsTotal   = "starlark_function_calls_total"
@@ -91,6 +98,10 @@ type Runtime struct {
 	starTypes       map[string]*customStarType
 	starTypesByName map[string]*customStarType
 	mu              sync.RWMutex
+
+	// builtIns are built on first use, frozen, and shared by all sessions.
+	builtInsMu sync.Mutex
+	builtIns   starlark.StringDict
 }
 
 // Session is a runtime session for a script.
@@ -100,9 +111,7 @@ type Session struct {
 
 	script *Script
 
-	additionalBuiltinModules []Module
-	additionalNamedModules   map[string]Module
-	depScriptLoader          *dependencyScriptLoader
+	depScriptLoader *dependencyScriptLoader
 
 	execLock sync.Mutex
 
@@ -119,6 +128,9 @@ type Session struct {
 
 	validation         bool
 	metadataValidation bool
+
+	// anyVals holds module data that lives as long as the session.
+	anyVals map[string]any
 }
 
 func NewRuntime(logger *slog.Logger) *Runtime {
@@ -152,6 +164,10 @@ func (rt *Runtime) LoadModules(modules *Modules) {
 	rt.moduleMu.Unlock()
 
 	rt.registerStarTypes()
+
+	rt.builtInsMu.Lock()
+	rt.builtIns = nil
+	rt.builtInsMu.Unlock()
 }
 
 // ModuleLoaded reports whether a named module is available for script runtime
@@ -228,7 +244,7 @@ func (rt *Runtime) StarModules() map[string]*StarModule {
 	}
 
 	for name, module := range wfutil.Iterate(rt.namedModules) {
-		sd := module.ToStarDict(nil, nil)
+		sd := module.ToStarDict()
 
 		modules[name] = &StarModule{
 			Name:      name,
@@ -240,7 +256,7 @@ func (rt *Runtime) StarModules() map[string]*StarModule {
 	}
 
 	for _, module := range rt.builtinModules {
-		sd := module.ToStarDict(nil, nil)
+		sd := module.ToStarDict()
 
 		for name, starFn := range wfutil.Iterate(sd.Functions()) {
 			modules[""].Functions[name] = starFn
@@ -430,15 +446,6 @@ func WithMetadataValidationSession() SessionOption {
 	}
 }
 
-// WithAdditionalNamedModules adds named modules to the session that will be
-// available in addition to the runtime's named modules. These modules can
-// override runtime modules with the same name.
-func WithAdditionalNamedModules(modules map[string]Module) SessionOption {
-	return func(s *Session) {
-		s.additionalNamedModules = modules
-	}
-}
-
 // LoadScript creates a new runtime session for a script and loads its globals.
 func (rt *Runtime) LoadScript(script *Script, opts ...SessionOption) (*Session, error) {
 	err := parseScript(script)
@@ -473,13 +480,6 @@ func (rt *Runtime) LoadScript(script *Script, opts ...SessionOption) (*Session, 
 
 func (s *Session) Runtime() *Runtime {
 	return s.rt
-}
-
-// ModuleLoaded includes session-specific modules when validating provider
-// references, including modules supplied only for configuration validation.
-func (s *Session) ModuleLoaded(name string) bool {
-	_, additional := s.additionalNamedModules[name]
-	return additional || s.rt.ModuleLoaded(name)
 }
 
 func (s *Session) Logger() *slog.Logger {
@@ -533,15 +533,15 @@ func (s *Session) executeGlobal() error {
 	}()
 
 	recovered := panics.Try(func() {
-		var builtIns starlark.StringDict
-		builtIns, err = s.constructBuiltIns()
+		var predeclared starlark.StringDict
+		predeclared, err = s.predeclared()
 		if err != nil {
 			err = fmt.Errorf("error loading builtins: %w", err)
 			return
 		}
 
 		thread := s.getThread()
-		globals, err = starlark.ExecFileOptions(fileOptions, thread, s.script.Name, s.script.Contents, builtIns)
+		globals, err = starlark.ExecFileOptions(fileOptions, thread, s.script.Name, s.script.Contents, predeclared)
 		if err != nil {
 			err = fmt.Errorf("couldn't exec file: %w", err)
 			return
@@ -561,16 +561,49 @@ func (s *Session) executeGlobal() error {
 	return nil
 }
 
-func (s *Session) constructBuiltIns() (starlark.StringDict, error) {
+// predeclared returns a copy of the shared built-ins that also holds the
+// session, so a built-in that code of this session calls can find it.
+func (s *Session) predeclared() (starlark.StringDict, error) {
+	shared, err := s.rt.sharedBuiltIns()
+	if err != nil {
+		return nil, err
+	}
+	predeclared := maps.Clone(shared)
+	predeclared[sessionPredeclaredKey] = sessionValue{s}
+	return predeclared, nil
+}
+
+// sharedBuiltIns returns the built-ins that all sessions of the Runtime share.
+// The Runtime builds them on first use and freezes them, so no session can
+// change a value that a different session uses.
+func (rt *Runtime) sharedBuiltIns() (starlark.StringDict, error) {
+	rt.builtInsMu.Lock()
+	defer rt.builtInsMu.Unlock()
+
+	if rt.builtIns != nil {
+		return rt.builtIns, nil
+	}
+	builtIns, err := rt.constructBuiltIns()
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range wfutil.Iterate(builtIns) {
+		v.Freeze()
+	}
+	rt.builtIns = builtIns
+	return builtIns, nil
+}
+
+func (rt *Runtime) constructBuiltIns() (starlark.StringDict, error) {
 	builtIns := make(starlark.StringDict)
 
-	s.rt.moduleMu.RLock()
-	defer s.rt.moduleMu.RUnlock()
+	rt.moduleMu.RLock()
+	defer rt.moduleMu.RUnlock()
 
-	for _, m := range append(s.rt.builtinModules, s.additionalBuiltinModules...) {
-		constructed := m.ToStarDict(s, s.logger)
+	for _, m := range rt.builtinModules {
+		constructed := m.ToStarDict()
 		for name, val := range wfutil.Iterate(constructed) {
-			starVal, err := val.ToStarValue(s.rt, name)
+			starVal, err := val.ToStarValue(rt, name)
 			if err != nil {
 				return nil, fmt.Errorf("error in %s: %w", name, err)
 			}
@@ -578,27 +611,13 @@ func (s *Session) constructBuiltIns() (starlark.StringDict, error) {
 		}
 	}
 
-	// Combine runtime and session-level modules (session-level can override runtime)
-	allNamedModules := maps.Clone(s.rt.namedModules)
-	maps.Copy(allNamedModules, s.additionalNamedModules)
-
-	// Register star types for session-level modules so their custom types
-	// can be converted to/from Starlark values.
-	for moduleName, module := range wfutil.Iterate(s.additionalNamedModules) {
-		if hasStarTypes, ok := module.(HasStarTypes); ok {
-			for _, starType := range hasStarTypes.StarTypes() {
-				s.rt.registerStarType(moduleName, starType)
-			}
-		}
-	}
-
-	for moduleName, module := range wfutil.Iterate(allNamedModules) {
-		constructed := module.ToStarDict(s, s.logger)
+	for moduleName, module := range wfutil.Iterate(rt.namedModules) {
+		constructed := module.ToStarDict()
 		starDict := starlark.StringDict{}
 
 		for name, val := range wfutil.Iterate(constructed) {
 			qualifiedName := moduleName + "." + name
-			starVal, err := val.ToStarValue(s.rt, qualifiedName)
+			starVal, err := val.ToStarValue(rt, qualifiedName)
 			if err != nil {
 				return nil, fmt.Errorf("error in %s: %w", name, err)
 			}
@@ -622,6 +641,49 @@ func (s *Session) constructBuiltIns() (starlark.StringDict, error) {
 	builtIns["param"] = MakeParamBuiltin()
 
 	return builtIns, nil
+}
+
+// SessionFromThread returns the session for a built-in call: the session that
+// loaded the nearest Starlark function on the call stack. When that function
+// has no session, it returns the session on the thread, which only the REPL
+// sets.
+func SessionFromThread(t *starlark.Thread) (*Session, error) {
+	for depth := range t.CallStackDepth() {
+		fn, ok := t.DebugFrame(depth).Callable().(*starlark.Function)
+		if !ok {
+			continue
+		}
+		if v, ok := fn.Predeclared()[sessionPredeclaredKey].(sessionValue); ok {
+			return v.s, nil
+		}
+		break
+	}
+	if s, ok := t.Local(sessionLocalKey).(*Session); ok {
+		return s, nil
+	}
+	return nil, errNoSession
+}
+
+// sessionValue carries a session in a predeclared dict.
+type sessionValue struct{ s *Session }
+
+func (v sessionValue) String() string        { return "<session>" }
+func (v sessionValue) Type() string          { return "session" }
+func (v sessionValue) Freeze()               {}
+func (v sessionValue) Truth() starlark.Bool  { return true }
+func (v sessionValue) Hash() (uint32, error) { return 0, errors.New("unhashable type: session") }
+
+// GetAny returns the module data that the session keeps for key.
+func (s *Session) GetAny(key string) any {
+	return s.anyVals[key]
+}
+
+// SetAny keeps module data for key for the life of the session.
+func (s *Session) SetAny(key string, val any) {
+	if s.anyVals == nil {
+		s.anyVals = make(map[string]any)
+	}
+	s.anyVals[key] = val
 }
 
 func (s *Session) Execute(fn starlark.Value, args *Args, threadModifiers ...ThreadModifier) (*ExecuteHandle, error) {

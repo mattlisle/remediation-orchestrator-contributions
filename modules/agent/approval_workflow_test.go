@@ -5,7 +5,6 @@ package agent
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 	"time"
 
@@ -41,7 +40,7 @@ type approvalWorkflowFixture struct {
 func newApprovalWorkflowFixture(t *testing.T, codes ...string) *approvalWorkflowFixture {
 	t.Helper()
 	f := &approvalWorkflowFixture{t: t, env: (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()}
-	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithBuiltin(scriptrt.ModuleFunc("effect counter", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithBuiltin(scriptrt.ModuleFunc("effect counter", func() scriptrt.StarDict {
 		return scriptrt.StarDict{"effect": scriptrt.MakeStarFn("Count actual tool executions", nil, nil, func(_ workflow.Context) error { f.effects++; return nil })}
 	}))))
 	f.mod = &Module{config: ModuleConfig{MaxIterations: len(codes), RequireApproval: true, WorkflowTimeout: 10 * time.Minute}, runtime: rt}

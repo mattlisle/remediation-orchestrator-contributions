@@ -6,7 +6,6 @@ package screentest
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"testing"
 
 	"github.com/neilotoole/slogt"
@@ -48,8 +47,8 @@ func runOverrideStarlark(t *testing.T, starBody string) (gotArgs OverrideRunArgs
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			m.Doc(),
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),

@@ -6,7 +6,6 @@ package scriptrt
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"math/big"
 	"reflect"
 	"slices"
@@ -819,7 +818,7 @@ func TestRuntime_RequiredKeywordArguments(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var callCount int
 			rt := NewRuntimeWithModules(slogt.New(t), NewModules(
-				WithModule("example", ModuleFunc("Example functions.", func(_ *Session, _ *slog.Logger) StarDict {
+				WithModule("example", ModuleFunc("Example functions.", func() StarDict {
 					return StarDict{
 						"combine": MakeStarFn(
 							"Combine three integers.",

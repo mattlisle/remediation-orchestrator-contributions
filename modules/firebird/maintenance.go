@@ -44,7 +44,7 @@ func (m *module) waitForMaintenanceEventFilter(ctx workflow.Context, args signal
 	return &signalstore.SignalFilterResult{Filtered: filtered, Args: payloads}, nil
 }
 
-func onMaintenanceEventStarFn(m *module, session *scriptrt.Session) scriptrt.StarFn {
+func onMaintenanceEventStarFn(m *module) scriptrt.StarFn {
 	return scriptrt.MakeStarFn(
 		"Register a workflow callback for open Firebird maintenance events (ACTIVE or REQUESTED).",
 		[]scriptrt.Param{
@@ -58,6 +58,10 @@ func onMaintenanceEventStarFn(m *module, session *scriptrt.Session) scriptrt.Sta
 		},
 		nil,
 		func(thread *starlark.Thread, callbackName string, callback *workflows.Workflow, eventFilterFn, excludeEventFn *starlark.Function, serializeByBM bool, workflowIDPrefix, workflowIDKey string) error {
+			session, err := scriptrt.SessionFromThread(thread)
+			if err != nil {
+				return err
+			}
 			if _, ok := scriptrt.TemporalWorkflowContextFromThread(thread); ok {
 				return fmt.Errorf("cannot call firebird.on_maintenance_event from a temporal workflow")
 			}

@@ -107,7 +107,7 @@ func TestEmptySiteIDBindingsRejectBeforeActivityStart(t *testing.T) {
 func TestSiteRoutedBindingSignaturesLeadWithDataHallAndKeepNativeReturns(t *testing.T) {
 	module := &Module{}
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("nico", module)))
-	functions := module.ToStarDict(nil, nil).Functions()
+	functions := module.ToStarDict().Functions()
 	wantParams := map[string][]string{
 		"list_racks":            {"data_hall", "site_id", "include_components", "name", "manufacturer", "page_number", "page_size"},
 		"get_rack":              {"data_hall", "rack_id", "site_id", "include_components"},

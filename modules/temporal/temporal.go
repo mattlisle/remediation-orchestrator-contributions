@@ -5,7 +5,6 @@ package temporal
 
 import (
 	"fmt"
-	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -135,7 +134,7 @@ func (tm *Module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (tm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (tm *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"workflow_id": scriptrt.MakeStarFn(
 			"Gets the ID of the current workflow. Can only be called from within a Temporal workflow.",
@@ -203,6 +202,10 @@ func (tm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 				{Name: "schedule", Doc: "The schedule object."},
 			},
 			func(t *starlark.Thread, scheduleName string, wf *workflows.Workflow, crons []string, args map[string]any, skipIndexing bool, overlap, catchupWindow string) (*Schedule, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				_, ok := scriptrt.TemporalWorkflowContextFromThread(t)
 				if ok {
 					return nil, fmt.Errorf("cannot call schedule from temporal workflow")
@@ -243,6 +246,10 @@ func (tm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, targetScript, targetWorkflow string, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_workflow_toggle in a temporal workflow")
 				}
@@ -258,7 +265,7 @@ func (tm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 					opts["target_config"] = targetConfig
 				}
 
-				err := core.RegisterEntrypoint(s, wf.Spec, name, scriptrt.EntrypointTypeOnWorkflowToggled, args, opts)
+				err = core.RegisterEntrypoint(s, wf.Spec, name, scriptrt.EntrypointTypeOnWorkflowToggled, args, opts)
 				if err != nil {
 					return fmt.Errorf("failed to register the entrypoint: %w", err)
 				}
@@ -278,6 +285,10 @@ func (tm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, name string, wf *workflows.Workflow, targetScript, targetWorkflow string, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_circuit_breaker_toggled in a temporal workflow")
 				}
@@ -293,7 +304,7 @@ func (tm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 					opts["target_config"] = targetConfig
 				}
 
-				err := core.RegisterEntrypoint(s, wf.Spec, name, scriptrt.EntrypointTypeOnCircuitBreakerToggled, args, opts)
+				err = core.RegisterEntrypoint(s, wf.Spec, name, scriptrt.EntrypointTypeOnCircuitBreakerToggled, args, opts)
 				if err != nil {
 					return fmt.Errorf("failed to register the entrypoint: %w", err)
 				}

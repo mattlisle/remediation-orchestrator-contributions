@@ -5,7 +5,6 @@ package patterns
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/workflow"
@@ -75,7 +74,7 @@ func (s *Semaphore) Hash() (uint32, error) {
 	return starlark.String(s.id).Hash()
 }
 
-func (m *Module) semaphoreAttrs(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) semaphoreAttrs() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"semaphore": scriptrt.MakeStarFn(
 			"Create a bounded concurrency semaphore. Use with patterns.wait() or patterns.select() to acquire a token, and call release() to return it.",

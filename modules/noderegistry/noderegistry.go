@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"log/slog"
 	"net/netip"
 	"slices"
 	"strings"
@@ -352,7 +351,7 @@ func (n *Module) recordListNodesClusterIDFilterUsage(clusterIDFilter string, exa
 	telemetry.RecordClusterIDUsageWorkflow(listNodesExactClusterIDsFilterFunction, exactClusterIDsToken)
 }
 
-func (n *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (n *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get_node": scriptrt.MakeStarFn(
 			"Get a node by its datacenter node ID.",
@@ -390,6 +389,11 @@ func (n *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 				{Name: "nodes", Doc: "Iterator over the list of datacenter node objects."},
 			},
 			func(t *starlark.Thread, datacenterNodeID, clusterID, hostname, syncStatusStr string, exactDatacenterNodeIDs, exactClusterIDs, exactHostnames, exactTags, exactCategories []string) (*scriptrt.ListIterator[*DatacenterNode], error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
+				l := s.Logger()
 				ctx, ok := scriptrt.TemporalWorkflowContextFromThread(t)
 				if !ok {
 					return nil, fmt.Errorf("cannot call list_nodes from outside temporal workflow")

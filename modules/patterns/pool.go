@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"log/slog"
 
 	"go.temporal.io/sdk/workflow"
 
@@ -223,7 +222,7 @@ func (p *starlarkPool) Iterate() starlark.Iterator {
 	return &starlarkPoolIterator{next: next, stop: stop, cancel: cancel, rt: p.rt}
 }
 
-func (m *Module) poolAttrs(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) poolAttrs() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"pool": scriptrt.MakeStarFn(
 			"Map an iterable through a function with bounded concurrency. Returns an iterable that yields results in completion order.",
@@ -237,6 +236,10 @@ func (m *Module) poolAttrs(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDic
 				{Name: "pool", Doc: "An iterable that yields results in completion order."},
 			},
 			func(t *starlark.Thread, scenario string, items starlark.Iterable, fn starlark.Callable, concurrency int) (starlark.Value, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				ctx, ok := scriptrt.TemporalWorkflowContextFromThread(t)
 				if !ok {
 					return nil, errors.New("cannot call pool from outside temporal workflow")

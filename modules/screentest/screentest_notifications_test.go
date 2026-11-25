@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"reflect"
 	"strings"
 	"sync"
@@ -114,8 +113,8 @@ func TestSendPipelineNotificationStarlarkDispatchesWithoutSlackSender(t *testing
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			m.Doc(),
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),
@@ -198,8 +197,8 @@ func TestSendPipelineNotificationsStarlarkDispatchesOneActivity(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(
 			m.Doc(),
-			func(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),

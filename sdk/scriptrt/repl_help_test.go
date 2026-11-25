@@ -18,9 +18,9 @@ type helpTestModule struct {
 	types []StarType
 }
 
-func (m *helpTestModule) Doc() string                                    { return m.doc }
-func (m *helpTestModule) ToStarDict(_ *Session, _ *slog.Logger) StarDict { return m.dict }
-func (m *helpTestModule) StarTypes() []StarType                          { return m.types }
+func (m *helpTestModule) Doc() string           { return m.doc }
+func (m *helpTestModule) ToStarDict() StarDict  { return m.dict }
+func (m *helpTestModule) StarTypes() []StarType { return m.types }
 
 type helpTestNested struct{}
 

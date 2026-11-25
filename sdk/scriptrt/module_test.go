@@ -4,12 +4,11 @@
 package scriptrt
 
 import (
-	"log/slog"
 	"testing"
 )
 
 func TestModules_GetModule(t *testing.T) {
-	mod := ModuleFunc("test module", func(s *Session, l *slog.Logger) StarDict {
+	mod := ModuleFunc("test module", func() StarDict {
 		return StarDict{}
 	})
 	modules := NewModules(WithModule("mymod", mod))

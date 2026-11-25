@@ -6,7 +6,6 @@ package jira
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -191,7 +190,7 @@ func (m *Module) ScheduleSpecs(taskQueue string) []client.ScheduleOptions {
 	return specs
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"open": scriptrt.MakeStarFn("Open a Jira connection.",
 			[]scriptrt.Param{
@@ -201,12 +200,16 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 				{Name: "connection", Doc: "The connection"},
 			},
 			func(t *starlark.Thread, name string) (*Connection, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				return &Connection{Name: name, session: s}, nil
 			},
 			scriptrt.AllowDuringValidation(),
 		),
-		"legacy": scriptrt.MakeStarValue("jirasm-compatible interface for standard Jira Cloud/on-prem. DEPRECATED: Use jira.open() for new code.", &LegacyNamespace{session: s}),
-		"sm":     scriptrt.MakeStarValue("Jira Service Management namespace.", &ServiceManagementNamespace{session: s}),
+		"legacy": scriptrt.MakeStarValue("jirasm-compatible interface for standard Jira Cloud/on-prem. DEPRECATED: Use jira.open() for new code.", &LegacyNamespace{}),
+		"sm":     scriptrt.MakeStarValue("Jira Service Management namespace.", &ServiceManagementNamespace{}),
 		"property": scriptrt.MakeStarFn("Create a Jira property revision.",
 			[]scriptrt.Param{
 				{Name: "name", Doc: "The name of the property."},

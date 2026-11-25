@@ -222,7 +222,7 @@ func (m *Module) Doc() string {
 }
 
 // ToStarDict implements the scriptrt.Module interface
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{}
 }
 

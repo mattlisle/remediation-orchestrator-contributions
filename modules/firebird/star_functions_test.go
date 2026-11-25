@@ -43,7 +43,7 @@ func TestCreateMaintenanceEventStarFunctionHasValidParameterOrder(t *testing.T) 
 
 func TestStarFunctionsUseSupportedExecutionContext(t *testing.T) {
 	t.Parallel()
-	functions := (&module{}).ToStarDict(nil, nil).Functions()
+	functions := (&module{}).ToStarDict().Functions()
 	for name, function := range functions {
 		firstParameter := function.ReflectType().In(0)
 		if name == "on_maintenance_event" {
@@ -75,8 +75,8 @@ func TestOperationWaitStarFunctionsPassFrozenTimeoutToActivity(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc(
 			m.Doc(),
-			func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(session, logger)
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			m.StarTypes()...,
 		)),

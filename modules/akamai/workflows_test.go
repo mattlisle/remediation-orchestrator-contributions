@@ -442,7 +442,7 @@ def invalid():
 	if _, err := scriptrt.GenerateModuleDocs(rt, scriptrt.JSONDocWithLocationGenerator()); err != nil {
 		t.Fatalf("module docs: %v", err)
 	}
-	for name, fn := range m.ToStarDict(nil, nil).Functions() {
+	for name, fn := range m.ToStarDict().Functions() {
 		if _, e := fn.Params(rt); e != nil {
 			t.Errorf("%s params: %v", name, e)
 		}
@@ -491,7 +491,7 @@ func TestResolverBounds(t *testing.T) {
 }
 
 func TestBreakfixSurface(t *testing.T) {
-	functions := (&module{}).ToStarDict(nil, nil).Functions()
+	functions := (&module{}).ToStarDict().Functions()
 	for _, name := range []string{"get_lke_cluster", "list_lke_clusters", "list_maintenance", "get_lke_node_pool", "migrate_instance", "delete_instance"} {
 		if _, ok := functions[name]; ok {
 			t.Errorf("%s is outside the v1 breakfix surface", name)

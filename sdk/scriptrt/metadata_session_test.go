@@ -18,7 +18,7 @@ func TestMetadataValidationSessionAllowsMarkedBindings(t *testing.T) {
 	unsafeCalls := 0
 	safeCalls := 0
 	rt := NewRuntimeWithModules(slogt.New(t), NewModules(
-		WithModule("guard", ModuleFunc("test module", func(*Session, *slog.Logger) StarDict {
+		WithModule("guard", ModuleFunc("test module", func() StarDict {
 			return StarDict{
 				"unsafe": MakeStarFn("unsafe", nil, nil, func(*starlark.Thread) error {
 					unsafeCalls++
@@ -66,7 +66,7 @@ func TestMetadataValidationSessionAllowsMarkedBindings(t *testing.T) {
 func TestMetadataValidationSessionAppliesToDependencies(t *testing.T) {
 	calls := 0
 	rt := NewRuntimeWithModules(slogt.New(t), NewModules(
-		WithModule("guard", ModuleFunc("test module", func(*Session, *slog.Logger) StarDict {
+		WithModule("guard", ModuleFunc("test module", func() StarDict {
 			return StarDict{
 				"unsafe": MakeStarFn("unsafe", nil, nil, func(*starlark.Thread) error {
 					calls++

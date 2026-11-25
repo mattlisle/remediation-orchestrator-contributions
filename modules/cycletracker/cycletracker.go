@@ -5,7 +5,6 @@ package cycletracker
 
 import (
 	"errors"
-	"log/slog"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
 
@@ -22,20 +21,36 @@ func (em *cycleTrackerModule) Doc() string {
 	return "A module for tracking cycles."
 }
 
-func (em *cycleTrackerModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-	// this module is created for each scriptrt.Runtime
-	// which innately lives solely within a temporal context
-	// we can reinit count here each time
+// countKey holds the count in the session of the caller.
+const countKey = "cycletracker.count"
 
-	count := 0
+// sessionCount returns the count of the caller's session. Each session has its
+// own count, which lives as long as the session.
+func sessionCount(t *starlark.Thread) (*int, error) {
+	s, err := scriptrt.SessionFromThread(t)
+	if err != nil {
+		return nil, err
+	}
+	count, ok := s.GetAny(countKey).(*int)
+	if !ok {
+		count = new(int)
+		s.SetAny(countKey, count)
+	}
+	return count, nil
+}
 
+func (em *cycleTrackerModule) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"increment": scriptrt.MakeStarFn(
 			"Increment the count.",
 			[]scriptrt.Param{},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread) error {
-				count += 1
+				count, err := sessionCount(t)
+				if err != nil {
+					return err
+				}
+				*count += 1
 				return nil
 			},
 		),
@@ -46,7 +61,11 @@ func (em *cycleTrackerModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) sc
 				{Name: "count", Doc: "The current count."},
 			},
 			func(t *starlark.Thread) (int, error) {
-				return count, nil
+				count, err := sessionCount(t)
+				if err != nil {
+					return 0, err
+				}
+				return *count, nil
 			},
 		),
 		"fail_if": scriptrt.MakeStarFn(
@@ -56,7 +75,11 @@ func (em *cycleTrackerModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) sc
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, num int) error {
-				if count > num {
+				count, err := sessionCount(t)
+				if err != nil {
+					return err
+				}
+				if *count > num {
 					return errors.New("cycletracker fail_if triggered")
 				}
 				return nil
@@ -67,7 +90,11 @@ func (em *cycleTrackerModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) sc
 			[]scriptrt.Param{},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread) error {
-				count = 0
+				count, err := sessionCount(t)
+				if err != nil {
+					return err
+				}
+				*count = 0
 				return nil
 			},
 		),

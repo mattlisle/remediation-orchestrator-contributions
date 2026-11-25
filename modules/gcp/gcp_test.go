@@ -86,7 +86,7 @@ func TestModuleConfigValidate(t *testing.T) {
 }
 
 func TestModuleToStarDictExportsSupportedSurface(t *testing.T) {
-	dict := (&Module{}).ToStarDict(nil, nil)
+	dict := (&Module{}).ToStarDict()
 	wantExports := []string{
 		"FAULTY_BEHAVIOR_BEHAVIOR_UNSPECIFIED",
 		"FAULTY_BEHAVIOR_PERFORMANCE",

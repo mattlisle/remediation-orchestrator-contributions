@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"slices"
 	"sort"
@@ -3388,8 +3387,8 @@ slurm.on_drain_node(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("slurm", scriptrt.ModuleFunc(
 			"slurm module",
-			func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-				return slurmModule.ToStarDict(s, l)
+			func() scriptrt.StarDict {
+				return slurmModule.ToStarDict()
 			},
 			slurmModule.StarTypes()...,
 		)),
@@ -3812,8 +3811,8 @@ func testSlurmCallbackActivities(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("slurm", scriptrt.ModuleFunc(
 			"slurm module",
-			func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-				return slurmModule.ToStarDict(s, l)
+			func() scriptrt.StarDict {
+				return slurmModule.ToStarDict()
 			},
 			slurmModule.StarTypes()...,
 		)),

@@ -6,7 +6,6 @@ package example
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
 
@@ -61,7 +60,7 @@ func (m *module) StarTypes() []scriptrt.StarType {
 }
 
 // ToStarDict is required to implement the scriptrt.Module interface.
-func (m *module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		// execute is a Starlark function.
 		"execute": scriptrt.MakeStarFn(
@@ -74,6 +73,11 @@ func (m *module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 				{Name: "result", Doc: "This is a return value of the function."},
 			},
 			func(t *starlark.Thread, param string, optionalParam string) (*customStarStruct, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
+				l := s.Logger()
 				wctx, ok := scriptrt.TemporalWorkflowContextFromThread(t)
 				if !ok {
 					return nil, fmt.Errorf("cannot call `execute` outside of a Temporal workflow")

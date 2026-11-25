@@ -4,14 +4,16 @@
 package scriptrt
 
 import (
-	"log/slog"
 	"maps"
 	"slices"
 )
 
+// Module is a set of Starlark values that a Runtime builds once and shares
+// across all of its sessions. A built-in that needs the session or its logger
+// takes it at call time with SessionFromThread.
 type Module interface {
 	Doc() string
-	ToStarDict(s *Session, l *slog.Logger) StarDict
+	ToStarDict() StarDict
 }
 
 type HasStarTypes interface {
@@ -65,7 +67,7 @@ func (m *Modules) GetModule(moduleName string) (Module, bool) {
 }
 
 type moduleFunc struct {
-	fn        func(s *Session, l *slog.Logger) StarDict
+	fn        func() StarDict
 	doc       string
 	starTypes []StarType
 }
@@ -78,10 +80,10 @@ func (mf *moduleFunc) StarTypes() []StarType {
 	return mf.starTypes
 }
 
-func (mf *moduleFunc) ToStarDict(s *Session, l *slog.Logger) StarDict {
-	return mf.fn(s, l)
+func (mf *moduleFunc) ToStarDict() StarDict {
+	return mf.fn()
 }
 
-func ModuleFunc(doc string, fn func(s *Session, l *slog.Logger) StarDict, starTypes ...StarType) Module {
+func ModuleFunc(doc string, fn func() StarDict, starTypes ...StarType) Module {
 	return &moduleFunc{fn: fn, doc: doc, starTypes: starTypes}
 }

@@ -6,7 +6,6 @@ package orchestration
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -81,7 +80,7 @@ func factRuntime(t *testing.T) *scriptrt.Runtime {
 		}
 		options = append(options, scriptrt.WithModule(provider.source, scriptrt.ModuleFunc(
 			"Test provider facts.",
-			func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+			func() scriptrt.StarDict {
 				return scriptrt.StarDict{
 					"facts": scriptrt.MakeStarValue("Published fact selectors.", catalog),
 				}
@@ -221,37 +220,24 @@ func TestNewControllerRequiresTypeAndLifecycle(t *testing.T) {
 }
 
 func TestOnFactSourceAvailability(t *testing.T) {
-	for _, additional := range []bool{false, true} {
-		var options []scriptrt.SessionOption
-		if additional {
-			options = append(options, scriptrt.WithAdditionalNamedModules(map[string]scriptrt.Module{
-				"extra": scriptrt.ModuleFunc("Session provider.", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
-					return scriptrt.StarDict{}
-				}),
-			}))
-		}
-		session, err := factRuntime(t).LoadScript(&scriptrt.Script{Name: "source.star", Contents: factWorkflowScript}, options...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		entrypoint, err := session.GetEntrypoint(scriptrt.EntrypointTypeHTTP, "handle_fact")
-		if err != nil {
-			t.Fatal(err)
-		}
-		controller, err := NewController("breakfix", &testModule{}, workertest.NewRecordingWorker(), ControllerConfig{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = controller.OnFact(session, "extra", &workflows.Workflow{Spec: entrypoint.Workflow()}, Trigger{
-			Source: "extra", FactName: "ready",
-			Fact: &knowledge.Fact{System: "extra"},
-		})
-		if additional && err != nil {
-			t.Fatalf("session-specific provider rejected: %v", err)
-		}
-		if !additional && (err == nil || !strings.Contains(err.Error(), "is not loaded")) {
-			t.Fatalf("missing provider error = %v", err)
-		}
+	session, err := factRuntime(t).LoadScript(&scriptrt.Script{Name: "source.star", Contents: factWorkflowScript})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entrypoint, err := session.GetEntrypoint(scriptrt.EntrypointTypeHTTP, "handle_fact")
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller, err := NewController("breakfix", &testModule{}, workertest.NewRecordingWorker(), ControllerConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = controller.OnFact(session, "extra", &workflows.Workflow{Spec: entrypoint.Workflow()}, Trigger{
+		Source: "extra", FactName: "ready",
+		Fact: &knowledge.Fact{System: "extra"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "is not loaded") {
+		t.Fatalf("missing provider error = %v", err)
 	}
 }
 

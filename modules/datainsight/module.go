@@ -96,7 +96,7 @@ func (mod *Module) Doc() string {
 }
 
 // ToStarDict exposes module functions to Starlark scripts
-func (mod *Module) ToStarDict(s *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
+func (mod *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		// Future: Add Starlark functions here if needed
 	}

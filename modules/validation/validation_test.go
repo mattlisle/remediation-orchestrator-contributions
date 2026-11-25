@@ -133,7 +133,7 @@ func TestModule_AggregateResultsToFile(t *testing.T) {
 	}
 
 	// Verify the module exposes the expected functions
-	starDict := module.ToStarDict(&scriptrt.Session{}, nil)
+	starDict := module.ToStarDict()
 	if _, ok := starDict[aggregateResultsToFileMethodName]; !ok {
 		t.Errorf("expected starDict to contain %s", aggregateResultsToFileMethodName)
 	}

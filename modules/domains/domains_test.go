@@ -168,7 +168,7 @@ func TestActivitiesGetRacksInDomainRejectsInvalidTopology(t *testing.T) {
 }
 
 func TestModuleExposesRackTopologyAPI(t *testing.T) {
-	bindings := (&Module{}).ToStarDict(nil, nil)
+	bindings := (&Module{}).ToStarDict()
 	if bindings["get_racks"] == nil {
 		t.Fatal("domains.get_racks binding is missing")
 	}

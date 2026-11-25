@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	stdhttp "net/http"
 	"net/url"
 	"strings"
@@ -184,7 +183,7 @@ func (m *Module) OpenFile(ctx context.Context, _ string, internalID string) (io.
 }
 
 // ToStarDict implements scriptrt.Module.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"retry_policy": scriptrt.MakeStarFn(
 			"Build a Temporal activity retry policy for an HTTP request. Zero values use Temporal defaults; maximum_attempts=1 disables retries. HTTP status codes are returned responses unless http.poll_json explicitly marks them retryable.",

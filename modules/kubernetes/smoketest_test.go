@@ -6,7 +6,6 @@ package kubernetes
 import (
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -229,7 +228,7 @@ kube_config_path = "/etc/maestro/kubeconfig"
 	if err != nil {
 		t.Fatalf("read %s: %v", connectivitySmokeScriptName, err)
 	}
-	emptyModule := scriptrt.ModuleFunc("test stand-in", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+	emptyModule := scriptrt.ModuleFunc("test stand-in", func() scriptrt.StarDict {
 		return scriptrt.StarDict{}
 	})
 	runtime := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(

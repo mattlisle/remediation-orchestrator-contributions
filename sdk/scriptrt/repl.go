@@ -7,15 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/starlarkutil"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/wfutil"
-	starlarkjson "github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/lib/json"
-	starlarkmath "github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/lib/math"
-	starlarktime "github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/lib/time"
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlarkstruct"
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/syntax"
@@ -47,6 +45,10 @@ type REPLSession struct {
 
 	tms []ThreadModifier
 
+	// session is the session that built-ins called from REPL code get. It has
+	// no script, so a built-in that needs one returns an error.
+	session *Session
+
 	depScriptLoader *dependencyScriptLoader
 
 	globals     starlark.StringDict
@@ -69,6 +71,8 @@ func NewREPLSession(rt *Runtime, scriptSource ScriptSource, tms ...ThreadModifie
 
 // initialize sets up the REPL environment with builtins and modules
 func (s *REPLSession) initialize() error {
+	s.session = &Session{rt: s.rt, logger: s.logger}
+
 	// Set up builtins and modules
 	builtIns, err := s.constructBuiltIns()
 	if err != nil {
@@ -210,64 +214,15 @@ func preprocessREPLInput(code string) string {
 	return code
 }
 
-// constructBuiltIns creates the builtins dictionary for the REPL session
+// constructBuiltIns returns a copy of the Runtime's shared built-ins with help.
 func (s *REPLSession) constructBuiltIns() (starlark.StringDict, error) {
-	builtIns := make(starlark.StringDict)
-
-	// noop param builtin for repl sessions to work with agent
-	builtIns["param"] = MakeParamBuiltin()
-
-	s.rt.moduleMu.RLock()
-	defer s.rt.moduleMu.RUnlock()
-
-	for _, m := range s.rt.builtinModules {
-		constructed := m.ToStarDict(&Session{rt: s.rt}, s.logger)
-		for name, val := range wfutil.Iterate(constructed) {
-			starVal, err := val.ToStarValue(s.rt, name)
-			if err != nil {
-				return nil, fmt.Errorf("error in %s: %w", name, err)
-			}
-			builtIns[name] = starVal
-		}
+	shared, err := s.rt.sharedBuiltIns()
+	if err != nil {
+		return nil, err
 	}
-
-	for name, module := range wfutil.Iterate(s.rt.namedModules) {
-		if err := s.buildNamedModule(name, module, builtIns); err != nil {
-			return nil, err
-		}
-	}
-
-	builtIns["struct"] = starlark.NewBuiltin("struct", starlarkstruct.Make)
-	builtIns["json"] = starlarkjson.Module
-	builtIns["math"] = starlarkmath.Module
-	builtIns["time"] = starlarktime.Module
-
-	// Add Result type constructors
-	builtIns["result"] = starlark.NewBuiltin("result", makeResult)
-	builtIns["ok"] = starlark.NewBuiltin("ok", makeOk)
-	builtIns["err"] = starlark.NewBuiltin("err", makeErr)
-
-	// Add help() builtin for documentation
+	builtIns := maps.Clone(shared)
 	builtIns["help"] = MakeHelpBuiltin(s.rt)
-
 	return builtIns, nil
-}
-
-func (s *REPLSession) buildNamedModule(name string, module Module, builtIns starlark.StringDict) error {
-	if module == nil {
-		return nil
-	}
-	constructed := module.ToStarDict(&Session{rt: s.rt}, s.logger)
-	starDict := starlark.StringDict{}
-	for fnName, val := range wfutil.Iterate(constructed) {
-		starVal, err := val.ToStarValue(s.rt, name+"."+fnName)
-		if err != nil {
-			return err
-		}
-		starDict[fnName] = starVal
-	}
-	builtIns[name] = starlarkstruct.FromStringDict(starlarkstruct.Default, starDict)
-	return nil
 }
 
 // getThread creates a new thread for REPL execution
@@ -277,6 +232,7 @@ func (s *REPLSession) getThread() *starlark.Thread {
 			s.logger.Info(msg, slog.String("session", "repl"))
 		},
 	}
+	t.SetLocal(sessionLocalKey, s.session)
 	if s.depScriptLoader != nil {
 		loader := s.depScriptLoader
 		stubSession := &Session{

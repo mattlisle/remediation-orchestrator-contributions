@@ -330,6 +330,11 @@ func (s *starFn) ToStarValue(rt *Runtime, name string) (starlark.Value, error) {
 	optionalParams := make([]ArgType, 0)
 
 	for _, param := range paramTypes {
+		// All sessions of the Runtime share the built-in, so a Starlark default
+		// must not change after one session uses it.
+		if v, ok := param.Default.(starlark.Value); ok && param.Default != (*starlark.Function)(nil) {
+			v.Freeze()
+		}
 		if param.Optional {
 			optionalParams = append(optionalParams, param)
 		} else {

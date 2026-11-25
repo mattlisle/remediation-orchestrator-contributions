@@ -6,7 +6,6 @@ package ssh
 import (
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -147,7 +146,7 @@ func TestSmokeStarRegistersWorkflow(t *testing.T) {
 		t.Fatalf("read %s from embed.FS: %v", connectivitySmokeScriptName, err)
 	}
 
-	emptyModule := scriptrt.ModuleFunc("test stand-in", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+	emptyModule := scriptrt.ModuleFunc("test stand-in", func() scriptrt.StarDict {
 		return scriptrt.StarDict{}
 	})
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(

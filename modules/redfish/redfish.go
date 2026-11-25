@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -254,7 +253,7 @@ func buildBMCTarget(nodeHostname, bmcNetwork string) string {
 }
 
 // ToStarDict implements the scriptrt.Module interface
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get_console_text": scriptrt.MakeStarFn(
 			"Retrieve console text from a host's BMC via Redfish API using Tesseract OCR. Requires the tesseract executable on the worker's PATH.",

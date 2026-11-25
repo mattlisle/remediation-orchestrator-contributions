@@ -12,7 +12,6 @@ package llm
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"go.temporal.io/sdk/workflow"
 
@@ -81,7 +80,7 @@ func (m *Module) buildClientArgs(args ChatArgs) llmclient.ChatArgs {
 	}, args.Capability, args.Model)
 }
 
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"chat": scriptrt.MakeStarFn(
 			"Send a message to the LLM and get a response.",

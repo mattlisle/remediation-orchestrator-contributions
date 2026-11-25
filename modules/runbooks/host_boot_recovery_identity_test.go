@@ -24,7 +24,7 @@ const bootDurablePackage = "maestro/modules/runbooks"
 func TestHostBootRecoveryResultIdentity(t *testing.T) {
 	t.Parallel()
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("runbooks", scriptrt.ModuleFunc("", (&Module{}).ToStarDict, (&Module{}).StarTypes()...))))
-	bindings := (&Module{}).ToStarDict(nil, nil)
+	bindings := (&Module{}).ToStarDict()
 	for _, tc := range []struct {
 		name, binding, payload string
 		result                 scriptrt.HasAttrs

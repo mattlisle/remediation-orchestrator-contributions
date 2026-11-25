@@ -6,7 +6,6 @@ package modules
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -46,7 +45,7 @@ func (pagesConfig) SingleTenantOnly() bool        { return true }
 
 type stubModule struct{ scriptrt.Module }
 
-func (stubModule) ToStarDict(*scriptrt.Session, *slog.Logger) scriptrt.StarDict { return nil }
+func (stubModule) ToStarDict() scriptrt.StarDict { return nil }
 
 // registerConstructForTest registers and removes the whole entry afterwards,
 // so tests do not leak constructors into the package-level registry that the

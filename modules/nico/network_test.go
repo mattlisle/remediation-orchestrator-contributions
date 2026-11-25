@@ -1255,7 +1255,7 @@ func TestModuleExportsFunctions(t *testing.T) {
 		}
 	})
 
-	dict := module.ToStarDict(nil, nil)
+	dict := module.ToStarDict()
 	for _, name := range []string{
 		"INSTANCE_STATUS_READY",
 		"create_repair_instance",

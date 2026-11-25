@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
-	"log/slog"
 	stdhttp "net/http"
 	"net/http/httptest"
 	"slices"
@@ -972,20 +971,20 @@ func TestPathEscape(t *testing.T) {
 }
 
 func TestModuleToStarDictExposesPathEscape(t *testing.T) {
-	if _, ok := (&Module{}).ToStarDict(nil, nil)["path_escape"]; !ok {
+	if _, ok := (&Module{}).ToStarDict()["path_escape"]; !ok {
 		t.Fatal(`http module ToStarDict() missing "path_escape"`)
 	}
 }
 
 func TestModuleToStarDictExposesPut(t *testing.T) {
-	if _, ok := (&Module{}).ToStarDict(nil, nil)["put"]; !ok {
+	if _, ok := (&Module{}).ToStarDict()["put"]; !ok {
 		t.Fatal(`http module ToStarDict() missing "put"`)
 	}
 }
 
 func TestModuleHTTPFunctionsAcceptRetryPolicy(t *testing.T) {
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("http", &Module{})))
-	functions := (&Module{}).ToStarDict(nil, nil).Functions()
+	functions := (&Module{}).ToStarDict().Functions()
 	for _, name := range []string{"get", "poll_json", "post", "post_result", "put", "patch", "upload"} {
 		fn, ok := functions[name]
 		if !ok {
@@ -1067,7 +1066,7 @@ assert(policy.non_retryable_error_types == ["http.PermanentError"])
 
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 		scriptrt.WithModule("http", &Module{}),
-		scriptrt.WithBuiltin(scriptrt.ModuleFunc("assert builtin", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		scriptrt.WithBuiltin(scriptrt.ModuleFunc("assert builtin", func() scriptrt.StarDict {
 			return scriptrt.StarDict{
 				"assert": scriptrt.MakeStarFn(
 					"Fail the script unless the condition holds.",
@@ -1146,7 +1145,7 @@ assert(not "super-secret-body" in message)
 
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 		scriptrt.WithModule("http", &Module{}),
-		scriptrt.WithModule("fake", scriptrt.ModuleFunc("returns canned responses", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		scriptrt.WithModule("fake", scriptrt.ModuleFunc("returns canned responses", func() scriptrt.StarDict {
 			return scriptrt.StarDict{
 				"response": scriptrt.MakeStarFn(
 					"Return a Response with the given status and a secret body.",
@@ -1158,7 +1157,7 @@ assert(not "super-secret-body" in message)
 				),
 			}
 		})),
-		scriptrt.WithBuiltin(scriptrt.ModuleFunc("assert builtin", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		scriptrt.WithBuiltin(scriptrt.ModuleFunc("assert builtin", func() scriptrt.StarDict {
 			return scriptrt.StarDict{
 				"assert": scriptrt.MakeStarFn(
 					"Fail the script unless the condition holds.",

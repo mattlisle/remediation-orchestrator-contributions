@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -353,9 +352,7 @@ func TestModule_Doc(t *testing.T) {
 
 func TestModule_ToStarDict(t *testing.T) {
 	m, _ := setupTestModule(t)
-	logger := slog.New(slog.NewTextHandler(nil, nil))
-
-	got := m.ToStarDict(nil, logger)
+	got := m.ToStarDict()
 	if len(got) != 0 {
 		t.Errorf("Module.ToStarDict() = %v, want empty dict", got)
 	}

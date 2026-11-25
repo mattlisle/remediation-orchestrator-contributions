@@ -5,7 +5,6 @@ package globals
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
 	"github.com/dsx-ai-factory/remediation-orchestrator/third_party/starlark-go/starlark"
@@ -23,7 +22,7 @@ func (m *globalsModule) Doc() string {
 		" This is useful for storing state that is shared across multiple functions in a workflow which includes the failure & cancel handlers."
 }
 
-func (m *globalsModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *globalsModule) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get": scriptrt.MakeStarFn(
 			"Get a global variable from the current workflow context. Returns an empty string if the key does not exist.",

@@ -41,7 +41,7 @@ func testStarlarkModule() *Module {
 }
 
 func TestStarlarkSurfaceIsMinimal(t *testing.T) {
-	functions := testStarlarkModule().ToStarDict(nil, nil).Functions()
+	functions := testStarlarkModule().ToStarDict().Functions()
 	if len(functions) != 5 {
 		t.Fatalf("signalstore functions = %d, want 5", len(functions))
 	}

@@ -4,6 +4,7 @@
 package cycletracker
 
 import (
+	"context"
 	"testing"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
@@ -152,5 +153,55 @@ def test():
 	_, err = s.Execute(test, &scriptrt.Args{})
 	if err != nil {
 		t.Errorf("Expected no error, got: %v", err)
+	}
+}
+
+func TestCycleTrackerCountPerSession(t *testing.T) {
+	source := func(_ context.Context, name string) (*scriptrt.Script, error) {
+		if name != "dep.star" {
+			return nil, nil
+		}
+		return &scriptrt.Script{Name: name, Contents: `
+def bump():
+    cycletracker.increment()
+    return cycletracker.get()
+`}, nil
+	}
+	script := `
+load("dep.star", "bump")
+
+cycletracker.increment()
+cycletracker.increment()
+MAIN = cycletracker.get()
+DEP = bump()
+`
+	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("cycletracker", NewModule())))
+	s, err := rt.LoadScript(&scriptrt.Script{Name: "main.star", Contents: script}, scriptrt.WithScriptSource(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int{"MAIN": 2, "DEP": 1} {
+		got, err := s.GetGlobal(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if eq, err := starlark.Equal(got, starlark.MakeInt(want)); err != nil || !eq {
+			t.Fatalf("%s = %v, want %d", name, got, want)
+		}
+	}
+}
+
+func TestCycleTrackerCountLivesAcrossREPLInputs(t *testing.T) {
+	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("cycletracker", NewModule())))
+	repl := scriptrt.NewREPLSession(rt, nil)
+	if _, _, err := repl.Execute("cycletracker.increment()"); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := repl.Execute("cycletracker.get()")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eq, err := starlark.Equal(got, starlark.MakeInt(1)); err != nil || !eq {
+		t.Fatalf("count = %v, want 1", got)
 	}
 }

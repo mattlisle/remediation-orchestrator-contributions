@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -333,7 +332,7 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		graphqlStarFn: scriptrt.MakeStarFn(
 			"Query the configured Nautobot GraphQL API with its service-account permissions. Accepts exactly one query operation; mutations and subscriptions are rejected locally. Returns the data dictionary; HTTP and GraphQL errors raise instead of returning partial data. Nautobot enforces field validation and object view permissions.\n\n"+
@@ -389,6 +388,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, filterFn *starlark.Function, args map[string]any) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call %s from a temporal workflow", onTargetStarFn)
 				}

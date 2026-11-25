@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -66,7 +65,7 @@ func loadCRCallbackScript(t *testing.T, contents string) (*scriptrt.Runtime, *sc
 	module := &Module{}
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
-		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc("kubernetes", func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict { return module.ToStarDict(s, l) }, module.StarTypes()...)),
+		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc("kubernetes", func() scriptrt.StarDict { return module.ToStarDict() }, module.StarTypes()...)),
 	))
 	session, err := rt.LoadScript(&scriptrt.Script{ID: uuid.New(), Name: "requests.star", Contents: contents})
 	if err != nil {

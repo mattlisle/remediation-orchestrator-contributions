@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"maps"
 
 	"go.temporal.io/sdk/temporal"
@@ -103,10 +102,10 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 }
 
 // Attrs exposes the nico.rest namespace.
-func (m *Module) Attrs() scriptrt.StarDict { return m.ToStarDict(nil, nil) }
+func (m *Module) Attrs() scriptrt.StarDict { return m.ToStarDict() }
 
 // ToStarDict implements scriptrt.Module.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	dict := m.catalog.Constructors()
 	maps.Copy(dict, common.StarlarkRetryPolicyBindings())
 

@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,8 +29,8 @@ func TestHandleScreenTestStartDispatchGrouping(t *testing.T) {
 	registrationModule := &Module{config: &ModuleConfig{}}
 	runtime := scriptrt.NewRuntimeWithModules(logger, scriptrt.NewModules(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
-		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(registrationModule.Doc(), func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-			return registrationModule.ToStarDict(session, logger)
+		scriptrt.WithModule("screentest", scriptrt.ModuleFunc(registrationModule.Doc(), func() scriptrt.StarDict {
+			return registrationModule.ToStarDict()
 		}, registrationModule.StarTypes()...)),
 	))
 	mainStore := mockstore.NewMockStore(mockstore.MockStoreData{})

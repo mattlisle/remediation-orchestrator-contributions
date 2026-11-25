@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"log/slog"
 	"math"
 	"math/rand"
 	"regexp"
@@ -723,7 +722,7 @@ func (sm *Module) StarTypes() []scriptrt.StarType {
 	}
 }
 
-func (sm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (sm *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get_cluster_id": scriptrt.MakeStarFn(
 			"Get the cluster ID from the Slurm module configuration",
@@ -798,9 +797,14 @@ func (sm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 			[]scriptrt.Return{
 				{Name: "nodes", Doc: "Iterator over node objects."},
 			},
-			func(ctx workflow.Context, nodeIDFilter, stateFilter, reasonFilter, partitionFilter, reservationFilter string, exactNodeIDsFilter, exactStatesFilter, exactReasonsFilter, exactPartitionsFilter, exactReservationsFilter []string, waitForSync bool, updatedAfterFilter, updatedBeforeFilter, lastBusyAfterFilter, lastBusyBeforeFilter, reasonChangedAfterFilter, reasonChangedBeforeFilter time.Time) (*scriptrt.ListIterator[*Node], error) {
+			func(ctx workflow.Context, t *starlark.Thread, nodeIDFilter, stateFilter, reasonFilter, partitionFilter, reservationFilter string, exactNodeIDsFilter, exactStatesFilter, exactReasonsFilter, exactPartitionsFilter, exactReservationsFilter []string, waitForSync bool, updatedAfterFilter, updatedBeforeFilter, lastBusyAfterFilter, lastBusyBeforeFilter, reasonChangedAfterFilter, reasonChangedBeforeFilter time.Time) (*scriptrt.ListIterator[*Node], error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
+				l := s.Logger()
 				if waitForSync && workflow.GetVersion(ctx, "slurm_ForceSyncBeforeGettingNodes", workflow.DefaultVersion, 2) == 2 {
-					err := sm.WaitForSlurmUpdates(ctx, 1)
+					err = sm.WaitForSlurmUpdates(ctx, 1)
 					if err != nil {
 						return nil, meterFunctionResult(ctx, "get_nodes", fmt.Errorf("failed to wait for slurm updates: %w", err))
 					}
@@ -964,6 +968,10 @@ func (sm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, drainCooldownDurationStr string, dryRun bool, excludeNodeFn *starlark.Function, breakfixExcludeNodeFn *starlark.Function) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_drain_node from a temporal workflow")
 				}
@@ -1000,6 +1008,10 @@ func (sm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarD
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, reservationPattern string, workflowIDFn *starlark.Function, errorHandlerFn *starlark.Function, excludeNodeFn *starlark.Function) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 					return fmt.Errorf("cannot call on_reserve_node from a temporal workflow")
 				}

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -537,7 +536,7 @@ func testExternalRemediationEntrypoint(t *testing.T, name string, allClusters bo
 	km := &Module{}
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
-		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc("kubernetes module", func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict { return km.ToStarDict(s, l) }, km.StarTypes()...)),
+		scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc("kubernetes module", func() scriptrt.StarDict { return km.ToStarDict() }, km.StarTypes()...)),
 	))
 	session, err := rt.LoadScript(&scriptrt.Script{ID: uuid.New(), Name: "remediate.star", Contents: `
 def callback(cr_name, cr_uid, node_name, cluster_name, gvr_group, gvr_version, gvr_resource, health_event=None, marker=""):
@@ -589,7 +588,7 @@ func TestCRDispatchUIDCompatibility(t *testing.T) {
 				km := &Module{}
 				runtime := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 					scriptrt.WithBuiltin(workflows.NewModule(nil)),
-					scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc("kubernetes module", func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict { return km.ToStarDict(s, l) }, km.StarTypes()...)),
+					scriptrt.WithModule(ModuleName, scriptrt.ModuleFunc("kubernetes module", func() scriptrt.StarDict { return km.ToStarDict() }, km.StarTypes()...)),
 				))
 				source := fmt.Sprintf(`
 def callback(cr_name, node_name, cluster_name, gvr_group, gvr_version, gvr_resource%s):

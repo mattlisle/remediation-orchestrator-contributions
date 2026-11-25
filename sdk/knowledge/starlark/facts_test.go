@@ -4,7 +4,6 @@
 package knowledgestar
 
 import (
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +72,7 @@ func TestFactCatalogStarlark(t *testing.T) {
 		selected := false
 		rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("inventory", scriptrt.ModuleFunc(
 			"Provider selector test.",
-			func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+			func() scriptrt.StarDict {
 				return scriptrt.StarDict{
 					"facts": scriptrt.MakeStarValue("Published selectors.", catalog),
 					"select_fact": scriptrt.MakeStarFn("Select a provider fact.", []scriptrt.Param{{Name: "fact", Doc: "Selected selector."}}, nil,

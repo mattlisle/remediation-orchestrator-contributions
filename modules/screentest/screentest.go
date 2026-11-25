@@ -1714,7 +1714,7 @@ func (m *Module) SetResultsStore(store ResultsStoreProvider) {
 }
 
 // ToStarDict exports the module to Starlark
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	dict := scriptrt.StarDict{
 		"E2E_TOUCHLESS_PIPELINE_TAG": scriptrt.MakeStarValue(
 			"Tag that marks an e2e touchless pipeline run",
@@ -2104,6 +2104,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 			},
 			[]scriptrt.Return{},
 			func(t *starlark.Thread, validationWorkflow, onNodePass, onNodeFail *workflows.Workflow, presetConfigJson string, launchArgsConfig []map[string]interface{}, canLaunch *starlark.Function, nodeLockMode, contract string) error {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
 				return m.screenTest(s, t, validationWorkflow, onNodePass, onNodeFail, presetConfigJson, launchArgsConfig, canLaunch, nodeLockMode, contract)
 			},
 			scriptrt.AllowDuringValidation(),

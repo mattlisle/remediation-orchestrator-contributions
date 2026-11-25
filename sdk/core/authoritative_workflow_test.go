@@ -6,7 +6,6 @@ package core
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -25,11 +24,15 @@ import (
 
 func TestAuthoritativeWorkflowIDAndPinnedRevision(t *testing.T) {
 	rt := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
-		scriptrt.WithBuiltin(scriptrt.ModuleFunc("Registration", func(session *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		scriptrt.WithBuiltin(scriptrt.ModuleFunc("Registration", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"register_workflow": scriptrt.MakeStarFn("Register", []scriptrt.Param{
 				{Name: "fn", Doc: "Workflow function."}, {Name: "id_fn", Doc: "Workflow identity function."},
-			}, nil, func(_ *starlark.Thread, fn, idFn *starlark.Function) error {
-				_, err := session.RegisterWorkflow(fn, idFn, nil, nil, nil, 0, nil)
+			}, nil, func(t *starlark.Thread, fn, idFn *starlark.Function) error {
+				session, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
+				_, err = session.RegisterWorkflow(fn, idFn, nil, nil, nil, 0, nil)
 				return err
 			})}
 		}))))

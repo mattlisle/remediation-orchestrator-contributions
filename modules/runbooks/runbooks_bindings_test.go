@@ -5,7 +5,6 @@ package runbooks
 
 import (
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -26,8 +25,8 @@ func buildRunbooksModuleRuntime(t *testing.T, m *Module) *scriptrt.Runtime {
 	modules := scriptrt.NewModules(
 		scriptrt.WithModule("runbooks", scriptrt.ModuleFunc(
 			"runbooks module",
-			func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-				return m.ToStarDict(s, slogt.New(t))
+			func() scriptrt.StarDict {
+				return m.ToStarDict()
 			},
 			starTypes...,
 		)),
@@ -55,7 +54,7 @@ def main():
 func TestRunbooksModuleDoesNotExposeLegacyLogCollectionBindings(t *testing.T) {
 	t.Parallel()
 
-	bindings := (&Module{}).ToStarDict(nil, slogt.New(t))
+	bindings := (&Module{}).ToStarDict()
 	for _, name := range []string{"prepare_logs", "forge_log_collection"} {
 		if _, ok := bindings[name]; ok {
 			t.Errorf("runbooks module exposes retired %q binding", name)
@@ -66,7 +65,7 @@ func TestRunbooksModuleDoesNotExposeLegacyLogCollectionBindings(t *testing.T) {
 func TestGPUResetStarlarkDocumentationIncludesExample(t *testing.T) {
 	t.Parallel()
 
-	bindings := (&Module{}).ToStarDict(nil, slogt.New(t))
+	bindings := (&Module{}).ToStarDict()
 	gpuResetFn, ok := bindings["gpu_reset"]
 	if !ok {
 		t.Fatal("runbooks module does not expose gpu_reset")

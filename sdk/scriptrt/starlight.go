@@ -592,9 +592,18 @@ func toGoFnArguments(functionName string, gofn reflect.Value, signature starFnSi
 	for i := range kwargRvs {
 		if _, ok := hasKwargMap[i]; !ok {
 			val := reflect.ValueOf(optionalParams[i].Default)
-			if !val.IsValid() {
+			switch {
+			case !val.IsValid():
 				kwargRvs[i] = reflect.Zero(optionalParams[i].ReflectType)
-			} else {
+			case val.Kind() == reflect.Map && !val.IsNil():
+				// All sessions of the Runtime share the default, so each call
+				// gets its own copy that it can change.
+				m := reflect.MakeMapWithSize(val.Type(), val.Len())
+				for iter := val.MapRange(); iter.Next(); {
+					m.SetMapIndex(iter.Key(), iter.Value())
+				}
+				kwargRvs[i] = m
+			default:
 				kwargRvs[i] = val
 			}
 		}

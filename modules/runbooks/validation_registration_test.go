@@ -7,8 +7,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/neilotoole/slogt"
-
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/featureflags"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/noderegistry"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/objectstore"
@@ -43,7 +41,7 @@ func TestValidationConstructorAndBindings(t *testing.T) {
 		if m.objectstore != storage || m.ssh != nil || m.filetransfer != nil {
 			t.Fatal("optional dependency identity changed")
 		}
-		bindings := m.ToStarDict(nil, slogt.New(t))
+		bindings := m.ToStarDict()
 		for _, name := range []string{"dcgm_validation", "single_node_validation", "mnst_iperf", "mnst_nvlink", "mnst_megatron"} {
 			if bindings[name] == nil {
 				t.Errorf("supported binding %s missing", name)

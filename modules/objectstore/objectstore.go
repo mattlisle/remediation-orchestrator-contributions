@@ -170,7 +170,7 @@ func (m *Module) Doc() string {
 	return "This module provides utilities for interacting with object storage."
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"get_file": scriptrt.MakeStarFn(
 			"Get a file from object storage.",

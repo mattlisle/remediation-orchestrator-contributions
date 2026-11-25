@@ -5,7 +5,6 @@ package syncnoderegistry
 
 import (
 	"fmt"
-	"log/slog"
 	"regexp"
 	"time"
 
@@ -60,7 +59,7 @@ func (m *Module) Doc() string {
 	return "This module provides functionality for populating the node registry with data from various sources."
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"DEBUG_diff_populators": scriptrt.MakeStarFn(
 			"Debugs the difference between the populators",

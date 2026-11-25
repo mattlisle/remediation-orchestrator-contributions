@@ -6,7 +6,6 @@ package stringutils
 import (
 	"encoding/base64"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"regexp"
 	"strings"
@@ -29,7 +28,7 @@ func (em *stringUtilsModule) Doc() string {
 	return "This module provides utilities for string manipulation."
 }
 
-func (em *stringUtilsModule) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (em *stringUtilsModule) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"to_title": scriptrt.MakeStarFn(
 			"Convert a string to title case.",

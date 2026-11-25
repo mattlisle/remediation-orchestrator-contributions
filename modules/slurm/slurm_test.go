@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -3356,8 +3355,8 @@ func TestOnReserveNodeInvalidReservationPattern(t *testing.T) {
 		scriptrt.WithBuiltin(workflows.NewModule(nil)),
 		scriptrt.WithModule("slurm", scriptrt.ModuleFunc(
 			"slurm module",
-			func(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-				return sm.ToStarDict(s, l)
+			func() scriptrt.StarDict {
+				return sm.ToStarDict()
 			},
 			sm.StarTypes()...,
 		)),

@@ -23,10 +23,9 @@ func (*Module) Doc() string {
 	return "Emit structured script logs through the session logger. Custom fields are emitted as top-level slog attributes. Workflow logs use Temporal's replay-aware logger without scheduling activities."
 }
 
-// ToStarDict binds logging to the session so workflow context and replay handling are retained.
-func (*Module) ToStarDict(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
+// ToStarDict binds logging to the session of the caller at call time, so workflow context and replay handling are retained.
+func (*Module) ToStarDict() scriptrt.StarDict {
 	bindings := scriptrt.StarDict{}
-	// Metadata inspection supplies no session or logger, so defer logger access until invocation.
 	for _, level := range []struct {
 		name string
 		log  func(*slog.Logger, string, ...any)
@@ -46,7 +45,12 @@ func (*Module) ToStarDict(session *scriptrt.Session, logger *slog.Logger) script
 			nil,
 			// Script loading and validation have no workflow.Context. The session
 			// logger already provides Temporal's replay handling inside workflows.
-			func(_ *starlark.Thread, message string, fields map[string]any) error {
+			func(t *starlark.Thread, message string, fields map[string]any) error {
+				session, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return err
+				}
+				logger := session.Logger()
 				if session.IsValidationSession() {
 					return nil
 				}

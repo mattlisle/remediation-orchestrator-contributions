@@ -5,7 +5,6 @@ package command
 
 import (
 	"fmt"
-	"log/slog"
 	"net/netip"
 	"time"
 
@@ -59,7 +58,7 @@ func (m *Module) Doc() string {
 	return "This module provides utilities for executing remote commands."
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	defaultTimeout := ""
 	if m != nil {
 		defaultTimeout = m.config.DefaultTimeout

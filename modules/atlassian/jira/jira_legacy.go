@@ -10,9 +10,7 @@ import (
 
 // LegacyNamespace provides the jira.legacy namespace for standard Jira Cloud / on-prem instances.
 // Use jira.sm.legacy instead when talking to a Jira Service Management server.
-type LegacyNamespace struct {
-	session *scriptrt.Session
-}
+type LegacyNamespace struct{}
 
 func (ln *LegacyNamespace) Attrs() scriptrt.StarDict {
 	return scriptrt.StarDict{
@@ -29,6 +27,10 @@ func (ln *LegacyNamespace) Attrs() scriptrt.StarDict {
 				{Name: "connection", Doc: "A connection with jirasm-compatible methods."},
 			},
 			func(t *starlark.Thread, name, projectKey, issueTypeName string, defaultCreateFields, defaultQueryFields map[string]any) (*ServiceManagementLegacyConnection, error) {
+				s, err := scriptrt.SessionFromThread(t)
+				if err != nil {
+					return nil, err
+				}
 				effectiveCreate := make(map[string]any, len(defaultCreateFields)+2)
 				for k, v := range defaultCreateFields {
 					effectiveCreate[k] = v
@@ -43,7 +45,7 @@ func (ln *LegacyNamespace) Attrs() scriptrt.StarDict {
 				effectiveQuery["project"] = projectKey
 
 				return &ServiceManagementLegacyConnection{
-					conn:                &Connection{Name: name, session: ln.session},
+					conn:                &Connection{Name: name, session: s},
 					defaultCreateFields: effectiveCreate,
 					defaultQueryFields:  effectiveQuery,
 				}, nil

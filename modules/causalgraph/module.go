@@ -195,6 +195,6 @@ func (m *Module) Doc() string {
 	return "Build semantic causal graphs for workflow runs."
 }
 
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{}
 }

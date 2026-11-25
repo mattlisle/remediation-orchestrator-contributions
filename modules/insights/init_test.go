@@ -6,7 +6,6 @@ package insights
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -19,7 +18,7 @@ type fakeInventoryModule struct{}
 
 func (*fakeInventoryModule) Doc() string { return "" }
 
-func (*fakeInventoryModule) ToStarDict(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+func (*fakeInventoryModule) ToStarDict() scriptrt.StarDict {
 	return nil
 }
 
@@ -34,7 +33,7 @@ func TestLoadHostInventoryProvider(t *testing.T) {
 		}}
 	}
 	inventory := &fakeInventoryModule{}
-	other := scriptrt.ModuleFunc("a module that serves no host inventory", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+	other := scriptrt.ModuleFunc("a module that serves no host inventory", func() scriptrt.StarDict {
 		return nil
 	})
 	notConfigured := modules.ModuleSpec{Name: "unset-inventory", Load: func(*modules.Loader) (modules.ModuleFeatures, error) {

@@ -271,7 +271,7 @@ func (sm *Module) sendMessageDirect(ctx context.Context, args sendMessageArgs) (
 	return (&slackActivities{botToken: sm.botToken, webhookURLs: sm.webhookURLs}).send(ctx, slog.Default(), args)
 }
 
-func (sm *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (sm *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"send_message": scriptrt.MakeStarFn(
 			"Send a message to Slack.",

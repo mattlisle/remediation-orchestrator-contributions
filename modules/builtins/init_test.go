@@ -4,7 +4,6 @@
 package builtins
 
 import (
-	"log/slog"
 	"testing"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules"
@@ -16,7 +15,7 @@ type fakeClusterIDModule struct{ id string }
 
 func (fakeClusterIDModule) Doc() string { return "fake slurm" }
 
-func (fakeClusterIDModule) ToStarDict(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+func (fakeClusterIDModule) ToStarDict() scriptrt.StarDict {
 	return nil
 }
 

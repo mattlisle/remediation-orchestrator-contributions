@@ -5,7 +5,6 @@ package filetransfer
 
 import (
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -103,7 +102,7 @@ func (*Module) Doc() string {
 }
 
 // ToStarDict exposes file transfer operations to Starlark workflows.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"upload_directory": scriptrt.MakeStarFn(
 			"Upload regular files from a node-local directory to an object-store prefix. "+

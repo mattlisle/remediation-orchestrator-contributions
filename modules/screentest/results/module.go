@@ -99,7 +99,7 @@ func (m *Module) Doc() string {
 // ToStarDict implements scriptrt.Module. results has no Starlark-facing
 // surface of its own: its behavior is re-exposed under the screentest
 // module name via parse_results/reparse_results.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{}
 }
 

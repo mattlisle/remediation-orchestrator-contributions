@@ -5,7 +5,6 @@ package enroot
 
 import (
 	"fmt"
-	"log/slog"
 	"time"
 
 	"go.temporal.io/sdk/workflow"
@@ -127,7 +126,7 @@ func (*Module) StarTypes() []scriptrt.StarType {
 }
 
 // ToStarDict keeps runbook policy out of the runtime-specific execution seam.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"run": scriptrt.MakeStarFn(
 			"Run an OCI image on a remote node and return its bounded result.",

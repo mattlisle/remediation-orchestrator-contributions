@@ -171,17 +171,26 @@ func (m *Module) Doc() string {
 	return "This module provides utilities for recording workflow metrics."
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
-	definitions := m
-	if s != nil && s.IsValidationSession() {
-		// Default-tenant validation reuses the live module. Keep declarations
-		// local to this session so planning cannot change its metric definitions.
-		definitions = &Module{
-			definedIntGauges:       map[string]intGaugeDef{},
-			definedIntCounters:     map[string]intCounterDef{},
-			definedFloatHistograms: map[string]floatHistogramDef{},
-		}
+// definitions returns the module that a define_* call of the caller's session
+// writes. Default-tenant validation reuses the live module, so a validation
+// session writes a new empty module and planning cannot change the live metric
+// definitions.
+func (m *Module) definitions(t *starlark.Thread) (*Module, error) {
+	s, err := scriptrt.SessionFromThread(t)
+	if err != nil {
+		return nil, err
 	}
+	if !s.IsValidationSession() {
+		return m, nil
+	}
+	return &Module{
+		definedIntGauges:       map[string]intGaugeDef{},
+		definedIntCounters:     map[string]intCounterDef{},
+		definedFloatHistograms: map[string]floatHistogramDef{},
+	}, nil
+}
+
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"define_int_gauge": scriptrt.MakeStarFn(
 			"Defines a new integer gauge metric.",
@@ -196,6 +205,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 					return errors.New("cannot call define_int_gauge from temporal workflow")
 				}
 
+				definitions, err := m.definitions(t)
+				if err != nil {
+					return err
+				}
 				return definitions.DefineIntGauge(name, description)
 			},
 			scriptrt.AllowDuringValidation(),
@@ -235,6 +248,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 					return errors.New("cannot call define_int_counter from temporal workflow")
 				}
 
+				definitions, err := m.definitions(t)
+				if err != nil {
+					return err
+				}
 				return definitions.DefineIntCounter(name, description)
 			},
 			scriptrt.AllowDuringValidation(),
@@ -275,6 +292,10 @@ func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDi
 					return errors.New("cannot call define_histogram from temporal workflow")
 				}
 
+				definitions, err := m.definitions(t)
+				if err != nil {
+					return err
+				}
 				return definitions.DefineFloatHistogram(name, description, boundaries)
 			},
 			scriptrt.AllowDuringValidation(),

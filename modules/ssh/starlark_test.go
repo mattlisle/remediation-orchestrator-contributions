@@ -6,7 +6,6 @@ package ssh
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/netip"
 	"strings"
 	"sync/atomic"
@@ -74,8 +73,8 @@ func loadStarlarkBindingTestScript(t *testing.T, module *Module, contents string
 	t.Helper()
 	modules := scriptrt.NewModules(scriptrt.WithModule("ssh", scriptrt.ModuleFunc(
 		module.Doc(),
-		func(session *scriptrt.Session, logger *slog.Logger) scriptrt.StarDict {
-			return module.ToStarDict(session, logger)
+		func() scriptrt.StarDict {
+			return module.ToStarDict()
 		},
 		module.StarTypes()...,
 	)))

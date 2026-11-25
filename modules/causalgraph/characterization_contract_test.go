@@ -61,7 +61,7 @@ func TestCharacterizeHostFacingSurface(t *testing.T) {
 	if got := module.Doc(); got != "Build semantic causal graphs for workflow runs." {
 		t.Errorf("Doc() = %q", got)
 	}
-	if got := module.ToStarDict(nil, nil); len(got) != 0 {
+	if got := module.ToStarDict(); len(got) != 0 {
 		t.Errorf("ToStarDict() = %v, want no Starlark bindings", got)
 	}
 

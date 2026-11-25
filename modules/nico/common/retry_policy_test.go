@@ -4,7 +4,6 @@
 package common_test
 
 import (
-	"log/slog"
 	"math"
 	"strings"
 	"testing"
@@ -220,7 +219,7 @@ func TestStarlarkRetryPolicyParam(t *testing.T) {
 func retryPolicyStarValue(t *testing.T, policy *common.RetryPolicy) starlark.Value {
 	t.Helper()
 	runtime := scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(scriptrt.WithModule("nico",
-		scriptrt.ModuleFunc("NICo retry policies.", func(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+		scriptrt.ModuleFunc("NICo retry policies.", func() scriptrt.StarDict {
 			return common.StarlarkRetryPolicyBindings()
 		}, common.StarlarkRetryPolicyType()),
 	)))

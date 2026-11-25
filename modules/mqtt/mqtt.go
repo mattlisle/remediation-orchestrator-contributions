@@ -101,7 +101,7 @@ Use mqtt.on_machine_state(callback_name, workflow) to start a workflow for each
 validated machine-state incident.`
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	dict := scriptrt.StarDict{
 		"on_topic": scriptrt.MakeStarFn(
 			"Create an event source that fires when an MQTT message arrives on the given topic. Use as a key in patterns.select().",
@@ -119,7 +119,7 @@ func (m *Module) ToStarDict(s *scriptrt.Session, _ *slog.Logger) scriptrt.StarDi
 			},
 		),
 	}
-	dict["on_machine_state"] = m.onMachineStateStarFn(s)
+	dict["on_machine_state"] = m.onMachineStateStarFn()
 	return dict
 }
 

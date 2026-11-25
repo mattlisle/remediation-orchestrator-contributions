@@ -77,7 +77,7 @@ func WithMachineStateWorkflowStarter(entrypoints machineStateEntrypointProvider,
 	}
 }
 
-func (m *Module) onMachineStateStarFn(s *scriptrt.Session) scriptrt.StarFn {
+func (m *Module) onMachineStateStarFn() scriptrt.StarFn {
 	return scriptrt.MakeStarFn(
 		onMachineStateDoc,
 		[]scriptrt.Param{
@@ -89,6 +89,10 @@ func (m *Module) onMachineStateStarFn(s *scriptrt.Session) scriptrt.StarFn {
 		// Entrypoint registration runs while loading the script, before a workflow.Context exists.
 		// MakeStarFn requires the thread form for bindings that must run outside a workflow.
 		func(t *starlark.Thread, callbackName string, wf *workflows.Workflow, topic string) error {
+			s, err := scriptrt.SessionFromThread(t)
+			if err != nil {
+				return err
+			}
 			if _, ok := scriptrt.TemporalWorkflowContextFromThread(t); ok {
 				return fmt.Errorf("cannot call mqtt.on_machine_state from a temporal workflow")
 			}

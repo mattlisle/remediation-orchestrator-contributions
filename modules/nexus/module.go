@@ -33,7 +33,6 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
@@ -85,7 +84,7 @@ func (m *Module) Doc() string {
 }
 
 // ToStarDict exposes nexus.call with automatic caller identity and JSON results.
-func (m *Module) ToStarDict(_ *scriptrt.Session, _ *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"call": scriptrt.MakeStarFn(
 			"Execute a Nexus operation and block for its result. The calling workflow's tenant "+

@@ -5,7 +5,6 @@ package modules
 
 import (
 	"errors"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ type moduleBase struct{}
 
 func (moduleBase) Doc() string { return "test module" }
 
-func (moduleBase) ToStarDict(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+func (moduleBase) ToStarDict() scriptrt.StarDict {
 	return nil
 }
 

@@ -493,7 +493,7 @@ func TestPowerBindingRequiresExplicitAttachedInstanceAcknowledgement(t *testing.
 		slogt.New(t),
 		scriptrt.NewModules(scriptrt.WithModule("nico", module)),
 	)
-	powerFn := module.ToStarDict(nil, slogt.New(t)).Functions()["power"]
+	powerFn := module.ToStarDict().Functions()["power"]
 	params, err := powerFn.Params(runtime)
 	if err != nil {
 		t.Fatalf("power params: %v", err)

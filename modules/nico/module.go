@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"go.temporal.io/sdk/workflow"
@@ -332,7 +331,7 @@ func (m *Module) StarTypes() []scriptrt.StarType {
 	return types
 }
 
-func (m *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (m *Module) ToStarDict() scriptrt.StarDict {
 	dict := scriptrt.StarDict{
 		"get_data_hall_contexts": scriptrt.MakeStarFn(
 			"Return read-only contexts for configured data halls in configuration order. API flags describe configured routes, not live health. The preferred API is REST when enabled, otherwise gRPC. No NICo request is made.",

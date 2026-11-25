@@ -48,7 +48,7 @@ func TestMixedDataHallAPIs(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"rest", "grpc"} {
-		if _, ok := mod.ToStarDict(nil, nil)[name]; !ok {
+		if _, ok := mod.ToStarDict()[name]; !ok {
 			t.Errorf("mixed deployment has no %s namespace", name)
 		}
 	}

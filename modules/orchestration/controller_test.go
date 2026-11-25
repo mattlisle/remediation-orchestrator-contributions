@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -202,7 +201,7 @@ breakfix.on_fact("repair_drain", wf, "slurm", slurm.facts.node_state, match={"st
 	rt = scriptrt.NewRuntimeWithModules(slogt.New(t), scriptrt.NewModules(
 		scriptrt.WithBuiltin(workflows.NewModule(nil)), scriptrt.WithModule("breakfix", f.controller),
 		scriptrt.WithModule("other", otherController),
-		scriptrt.WithModule("slurm", scriptrt.ModuleFunc("Slurm facts", func(*scriptrt.Session, *slog.Logger) scriptrt.StarDict {
+		scriptrt.WithModule("slurm", scriptrt.ModuleFunc("Slurm facts", func() scriptrt.StarDict {
 			return scriptrt.StarDict{"facts": scriptrt.MakeStarValue("Facts", catalog)}
 		}))))
 	session, err := rt.LoadScript(&script)

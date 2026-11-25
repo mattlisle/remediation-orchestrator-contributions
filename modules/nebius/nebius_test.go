@@ -111,7 +111,7 @@ func TestSimulatorTransportRequiresLoopback(t *testing.T) {
 }
 
 func TestToStarDictExportsSupportedRuntimeAPIOnly(t *testing.T) {
-	dict := (&module{}).ToStarDict(nil, nil)
+	dict := (&module{}).ToStarDict()
 	wantExports := []string{
 		"get_instance_by_id",
 		"get_instance_by_name",

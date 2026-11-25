@@ -128,7 +128,7 @@ func NewModule(config ModuleConfig, llm *llm.Module, _ *scriptrt.Runtime, _ *slo
 }
 
 // ToStarDict implements the scriptrt.Module interface
-func (mod *Module) ToStarDict(s *scriptrt.Session, l *slog.Logger) scriptrt.StarDict {
+func (mod *Module) ToStarDict() scriptrt.StarDict {
 	return scriptrt.StarDict{
 		"analyze_logs": scriptrt.MakeStarFn(
 			"Analyze logs using LLM to provide insights for datacenter providers.",
