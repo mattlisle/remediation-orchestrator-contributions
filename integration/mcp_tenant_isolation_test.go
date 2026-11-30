@@ -1488,8 +1488,10 @@ func TestMCPTenantIsolation(t *testing.T) {
 		t.Run("explicit thresholds and a failure-free node", func(t *testing.T) {
 			c := fx.client(t, isoTokenAB, selAlpha, alpha).mustInitialize()
 			var quiet mcpserver.RecidivistCheckResult
-			text := c.call("recidivist_check", map[string]any{"identifier": isoQuietNode, "identifier_type": "hostname", "cluster_id": isoCluster,
-				"time_window": "48h", "total_failure_threshold": 8, "repeat_failure_threshold": 4}, &quiet)
+			text := c.call("recidivist_check", map[string]any{
+				"identifier": isoQuietNode, "identifier_type": "hostname", "cluster_id": isoCluster,
+				"time_window": "48h", "total_failure_threshold": 8, "repeat_failure_threshold": 4,
+			}, &quiet)
 			if quiet.IsRecidivist || quiet.FailureCount != 0 || len(quiet.FailureHistory) != 0 || quiet.TotalFailureThreshold != 8 ||
 				quiet.RepeatFailureThreshold != 4 || quiet.TimeWindowDuration != (48*time.Hour).String() || quiet.RecidivistID != isoQuietNode {
 				t.Errorf("failure-free override = %+v", quiet)
