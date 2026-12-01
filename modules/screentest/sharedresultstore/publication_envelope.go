@@ -20,11 +20,7 @@ import (
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
 )
 
-// Bound formatted input separately so whitespace does not consume the wire budget.
-const (
-	maxPublicationDocumentBytes = 16_000_000
-	maxPublicationEnvelopeBytes = 4_000_000
-)
+const maxPublicationEnvelopeBytes = 4_000_000
 
 type envelopePublicationAdapter struct{}
 
@@ -61,8 +57,11 @@ func (s publicationEnvelopeFileSource) OpenFile(ctx context.Context, _, _ string
 	if err != nil {
 		return nil, err
 	}
-	// Bound the read before compacting to limit worker memory use.
-	body, readErr := io.ReadAll(io.LimitReader(reader, maxPublicationDocumentBytes+1))
+	// Collapse whitespace runs while reading, preserving token boundaries for JSON validation.
+	// A compact document of N bytes has at most N+1 runs, so this budget cannot
+	// exclude a document that would fit the final envelope.
+	const normalizedLimit = 2*maxPublicationEnvelopeBytes + 1
+	body, readErr := io.ReadAll(io.LimitReader(&publicationJSONReader{ctx: ctx, reader: reader}, normalizedLimit+1))
 	closeErr := reader.Close()
 	if readErr != nil {
 		return nil, readErr
@@ -70,9 +69,10 @@ func (s publicationEnvelopeFileSource) OpenFile(ctx context.Context, _, _ string
 	if closeErr != nil {
 		return nil, closeErr
 	}
-	if len(body) > maxPublicationDocumentBytes {
-		return nil, temporal.NewNonRetryableApplicationError("HTTP export document exceeds the input limit", "InvalidExportDocument", nil)
+	if len(body) > normalizedLimit {
+		return nil, temporal.NewNonRetryableApplicationError("HTTP export document exceeds the compacted envelope limit", "InvalidExportDocument", nil)
 	}
+
 	documentID, err := s.metadata.documentID(body)
 	if err != nil {
 		return nil, temporal.NewNonRetryableApplicationError("HTTP export document: "+err.Error(), "InvalidExportDocument", nil)
@@ -84,10 +84,54 @@ func (s publicationEnvelopeFileSource) OpenFile(ctx context.Context, _, _ string
 	return io.NopCloser(bytes.NewReader(envelope)), nil
 }
 
-func encodePublicationEnvelope(body []byte, kind, documentID string, publishedAt int64) ([]byte, error) {
-	if len(body) > maxPublicationDocumentBytes {
-		return nil, fmt.Errorf("document exceeds the %d-byte input limit", maxPublicationDocumentBytes)
+// Collapsing whitespace runs bounds buffering independently of input formatting.
+// Keep one separator so malformed tokens such as "1 2" cannot become valid JSON.
+type publicationJSONReader struct {
+	ctx          context.Context
+	reader       io.Reader
+	inString     bool
+	escaped      bool
+	inWhitespace bool
+}
+
+func (r *publicationJSONReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
 	}
+	for {
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
+		}
+		n, err := r.reader.Read(p)
+		written := 0
+		for _, b := range p[:n] {
+			if r.inString {
+				if r.escaped {
+					r.escaped = false
+				} else if b == '\\' {
+					r.escaped = true
+				} else if b == '"' {
+					r.inString = false
+				}
+			} else if b == ' ' || b == '\t' || b == '\r' || b == '\n' {
+				if r.inWhitespace {
+					continue
+				}
+				r.inWhitespace = true
+			} else {
+				r.inWhitespace = false
+				r.inString = b == '"'
+			}
+			p[written] = b
+			written++
+		}
+		if written > 0 || err != nil || n == 0 {
+			return written, err
+		}
+	}
+}
+
+func encodePublicationEnvelope(body []byte, kind, documentID string, publishedAt int64) ([]byte, error) {
 	// encoding/json replaces invalid UTF-8, which would violate lossless delivery.
 	if !utf8.Valid(body) {
 		return nil, fmt.Errorf("document must be valid UTF-8")

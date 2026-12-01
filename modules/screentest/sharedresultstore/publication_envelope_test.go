@@ -4,12 +4,14 @@
 package sharedresultstore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	temporalworker "go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
@@ -38,7 +40,7 @@ func TestPublicationEnvelopeCompactsPayloadAndPreservesValuesAndIdentity(t *test
   "SCHEMA_VERSION": "0.0.0",
   "CONTENT_HASH": "other-hash",
 `
-			body += "  \"framework_config\": {\"gate.posture\": \"strict\", \"value\": 1.00, \"label\": \"原文 <&>  words\"}\n}\n"
+			body += "  \"framework_config\": {\"gate.posture\": \"strict\", \"value\": 1.00, \"label\": \"café <&>  words\"}\n}\n"
 			const publishedAt = int64(1794247200123)
 			encoded, err := encodePublicationEnvelope([]byte(body), test.kind, "caller-document", publishedAt)
 			if err != nil {
@@ -53,7 +55,7 @@ func TestPublicationEnvelopeCompactsPayloadAndPreservesValuesAndIdentity(t *test
 				hashField = `"content_hash":"` + test.hash + `",`
 			}
 			wantPayload := `{"` + test.idField + `":"document-1","correlation_id":"run-1","schema_version":"4.2.0",` + hashField +
-				`"MESSAGE_ID":"other-message","RECORD_ID":"other-record","CORRELATION_ID":"other-run","SCHEMA_VERSION":"0.0.0","CONTENT_HASH":"other-hash","framework_config":{"gate.posture":"strict","value":1.00,"label":"原文 <&>  words"}}`
+				`"MESSAGE_ID":"other-message","RECORD_ID":"other-record","CORRELATION_ID":"other-run","SCHEMA_VERSION":"0.0.0","CONTENT_HASH":"other-hash","framework_config":{"gate.posture":"strict","value":1.00,"label":"café <&>  words"}}`
 			want := map[string]string{
 				"s_document_kind": test.kind, "s_document_id": "caller-document",
 				"s_correlation_id": "run-1", "s_schema_version": "4.2.0", "ni_payload": wantPayload,
@@ -92,7 +94,7 @@ func TestPublicationEnvelopeRejectsUnusableDocuments(t *testing.T) {
 		{name: "missing version", body: `{"record_id":"record-1","correlation_id":"run-1"}`},
 		{name: "uppercase version", body: `{"record_id":"record-1","correlation_id":"run-1","SCHEMA_VERSION":"3.0.0"}`},
 		{name: "missing kind", body: valid, missingKind: true},
-		{name: "oversized original", body: strings.Repeat("x", maxPublicationDocumentBytes+1)},
+		{name: "oversized compact document", body: valid[:len(valid)-1] + `,"value":"` + strings.Repeat("x", maxPublicationEnvelopeBytes) + `"}`},
 		{name: "escaping exceeds envelope limit", body: valid[:len(valid)-1] + `,"value":"` + strings.Repeat(`\n`, maxPublicationEnvelopeBytes/3) + `"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -137,7 +139,7 @@ func TestOversizedPublicationEnvelopeClosesOriginalAndFailsWithoutRetryOrFailove
 	config.BaseURL = "https://ingest.example.com/posting"
 	client := &fakeFilePoster{readFileBodies: true, responses: []httpmodule.Response{{StatusCode: 201, Body: `{"status":"Created"}`}}}
 	publisher, env := newTestPublisher(t, &config, client)
-	source := &observedFileSource{body: strings.Repeat("x", maxPublicationDocumentBytes+1)}
+	source := &observedFileSource{body: strings.Repeat("x", 2*maxPublicationEnvelopeBytes+2)}
 	registry := scriptrt.NewFileSourceRegistry()
 	registry.Register("original", source)
 	env.SetWorkerOptions(temporalworker.Options{BackgroundActivityContext: scriptrt.WithFileSourceRegistry(t.Context(), registry)})
@@ -164,7 +166,7 @@ func TestPublicationEnvelopeUsesReadContext(t *testing.T) {
 			type requestKey struct{}
 			const body = `{"record_id":"record-1","correlation_id":"run-1","schema_version":"3.0.0"}`
 			observed := 0
-			source := &observedFileSource{body: strings.Repeat(" ", maxPublicationEnvelopeBytes) + body, onOpen: func(ctx context.Context) error {
+			source := &observedFileSource{body: strings.Repeat(" ", 17_000_000) + body, onOpen: func(ctx context.Context) error {
 				observed++
 				if got := ctx.Value(requestKey{}); got != "read" {
 					t.Errorf("original source received context value %v, want read", got)
@@ -225,5 +227,37 @@ func TestPublicationMetadataResolvesDeclaredIDField(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestPublicationJSONReaderPreservesTokensAndStringRepresentations(t *testing.T) {
+	for _, body := range []string{
+		" \n { \t \"text\": \"a  b\\n\\\" c\\\\\", \n \"number\": 1.00, \"unicode\": \"café<&>\" } \r\n ",
+		`{"value":1 2}`, `{"value":tr ue}`, `{"value":- 1}`,
+		`{"value":"unterminated}`, `{"value":1} {"value":2}`,
+		`{"value":"invalid` + string([]byte{0xff}) + `"}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			reader := &publicationJSONReader{ctx: t.Context(), reader: iotest.OneByteReader(strings.NewReader(body))}
+			normalized, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want, got bytes.Buffer
+			wantErr := json.Compact(&want, []byte(body))
+			gotErr := json.Compact(&got, normalized)
+			if (wantErr != nil) != (gotErr != nil) || want.String() != got.String() {
+				t.Fatalf("streaming changed JSON: got=%q err=%v want=%q err=%v", got.String(), gotErr, want.String(), wantErr)
+			}
+		})
+	}
+}
+
+func TestPublicationJSONReaderCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	reader := &publicationJSONReader{ctx: ctx, reader: strings.NewReader(" ")}
+	if _, err := io.ReadAll(reader); !errors.Is(err, context.Canceled) {
+		t.Fatalf("read error=%v, want cancellation", err)
 	}
 }
