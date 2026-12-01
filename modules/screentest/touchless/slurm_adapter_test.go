@@ -148,10 +148,10 @@ func TestAssembleSlurmWrappedPipelineWiresSpecBindings(t *testing.T) {
 	if len(result.PhaseErrors) > 0 {
 		t.Fatalf("PhaseErrors = %v, want none against a healthy world", result.PhaseErrors)
 	}
-	if len(screentestFake.started) != 1 {
-		t.Fatalf("started = %d launches, want 1", len(screentestFake.started))
+	if len(screentestFake.batchCalls) != 1 || len(screentestFake.batchCalls[0].Requests) != 1 {
+		t.Fatalf("batch calls = %+v, want one launch", screentestFake.batchCalls)
 	}
-	started := screentestFake.started[0]
+	started := screentestFake.batchCalls[0].Requests[0]
 	if tag := liveScope(t).RunSelectionTag(); !slices.Contains(started.Tags, tag) {
 		t.Errorf("launch tags = %v, want the live pipeline's catalog tag %q", started.Tags, tag)
 	}

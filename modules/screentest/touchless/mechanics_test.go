@@ -526,6 +526,7 @@ func TestLaunchRequestFieldDecisionIsExplicit(t *testing.T) {
 		"SuiteName":        "relayed from PlannedAction.SuiteName",
 		"Invocations":      "relayed from PlannedAction.Invocations",
 		"Phase":            "relayed from PlannedAction.Phase",
+		"Group":            "relayed from PlannedAction.Group",
 		"RunTags":          "relayed from PlannedAction.RunTags",
 		"MinLaunchable":    "relayed from PlannedAction.MinLaunchable",
 	}

@@ -58,10 +58,15 @@ type screentestModule interface {
 	// each test once rather than at every launch
 	ResolveScreenTest(ctx workflow.Context, scriptName, workflowName string) (ResolvedScreenTest, error)
 
-	// LaunchScreenTest builds arguments only after can_launch chooses the exact
-	// node subset, so request arguments cannot target refused nodes. An empty
-	// workflow ID pipeline name preserves existing naming.
+	// LaunchScreenTest stays for replaying ticks recorded before batch launch.
+	// It builds arguments only after can_launch chooses the exact node subset,
+	// so request arguments cannot target refused nodes. An empty workflow ID
+	// pipeline name preserves existing naming.
 	LaunchScreenTest(ctx workflow.Context, args ScreenTestLaunchArgs) (launched bool, workflowID string, launchable []string, err error)
+
+	// LaunchScreenTests gates and starts a phase's tests from one activity per
+	// chunk, answering every request in request order
+	LaunchScreenTests(ctx workflow.Context, call pipeline.LaunchScreenTestsCall) []pipeline.LaunchScreenTestResult
 
 	// SendPipelineNotifications raises or clears keyed conditions in one
 	// activity; empty hostnames clear a key without posting. Action is the

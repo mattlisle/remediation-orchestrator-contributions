@@ -599,7 +599,8 @@ func TestExecuteTestRoundsAttributesRejectedSubset(t *testing.T) {
 
 // the batch boundary isolates failures, never launch spacing: the second
 // group's first launch paces against the first group's dispatch, and the
-// receipts pass between the two batches must not restart the spacing
+// receipts pass between the two batches must not restart the spacing. A tick
+// recorded before batch launch replays this workflow-clock pacing
 
 func TestExecuteTestRoundsPacesLaunchesAcrossGroups(t *testing.T) {
 	cluster := newFakeCluster()
@@ -655,6 +656,7 @@ func TestExecuteTestRoundsPacesLaunchesAcrossGroups(t *testing.T) {
 		}
 		return nil
 	}
+	env.OnGetVersion(touchlessBatchLaunchChangeID, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
 	env.RegisterWorkflow(testWf)
 	env.ExecuteWorkflow(testWf)
 	if err := env.GetWorkflowError(); err != nil {
@@ -1284,6 +1286,8 @@ func performLockstepBeforeChange(t *testing.T, cluster *fakeCluster, batches ...
 	run := lockstepRun(t, cluster, batches...)
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
 	env.OnGetVersion(phaseWideRecordsChangeID, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	// batch launch came after the phase-wide writes, so no such tick has it
+	env.OnGetVersion(touchlessBatchLaunchChangeID, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
 	env.ExecuteWorkflow(func(ctx workflow.Context) error { return run.performBatches(ctx) })
 	if err := env.GetWorkflowError(); err != nil {
 		t.Fatalf("performBatches: %v", err)
@@ -1646,5 +1650,206 @@ func TestPerformBatchesCorruptPlanPerformsNothing(t *testing.T) {
 	bad := run.outcome.Executions[1]
 	if bad.Failed == nil || len(bad.Performed) != 0 || len(bad.Skipped) != len(corrupt) {
 		t.Errorf("corrupt batch = %+v, want every action skipped and none performed", bad)
+	}
+}
+
+func dispatchLaunch(suiteName, label string, stagger int, hosts ...string) PlannedAction {
+	nodes := make([]NodeRef, len(hosts))
+	for i, host := range hosts {
+		nodes[i] = NodeRef{DatacenterNodeID: "d-" + host, Hostname: host}
+	}
+	return newLaunchAction(pipeline.PhaseSNST, groupingUnitNode, nodes, "st", suiteName, suiteName, label, 1, stagger, nil, nil, nil)
+}
+
+// every dispatch batch's launches ride one call, in batch then suite order,
+// after the records and before the moves, which is where each ran serially
+func TestPerformBatchesSendsOneLaunchCallPerPhase(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	performLockstep(t, cluster,
+		moveBatch("n9", "breakfix"),
+		[]PlannedAction{dispatchLaunch("smoke", "b2", 30, "n1"), dispatchLaunch("full", "b2", 30, "n1")},
+		[]PlannedAction{dispatchLaunch("smoke", "b3", 30, "n2")},
+	)
+
+	if len(cluster.launchCalls) != 1 {
+		t.Fatalf("launch calls = %d, want one for the phase", len(cluster.launchCalls))
+	}
+	call := cluster.launchCalls[0]
+	var got []string
+	for _, req := range call.requests {
+		got = append(got, req.Group+"/"+req.SuiteName)
+	}
+	if want := []string{"b2/smoke", "b2/full", "b3/smoke"}; !slices.Equal(got, want) {
+		t.Errorf("requests = %v, want %v", got, want)
+	}
+	if call.staggerSeconds != 30 || call.startedEarlier {
+		t.Errorf("stagger = %d started earlier = %v, want the phase's 30s and no earlier start", call.staggerSeconds, call.startedEarlier)
+	}
+	want := []string{"record:1", "launch:n1:st/smoke", "launch:n1:st/full", "launch:n2:st/smoke", "move:n9>breakfix"}
+	at := slices.Index(cluster.calls, want[0])
+	if at < 0 || at+len(want) > len(cluster.calls) || !reflect.DeepEqual(cluster.calls[at:at+len(want)], want) {
+		t.Errorf("call order = %v, want %v in sequence", cluster.calls, want)
+	}
+}
+
+// each result kind books like its serial counterpart, except that a start
+// that may have happened fails its batch and still receipts as started
+func TestPerformBatchesBooksEachLaunchResult(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name                       string
+		arrange                    func(*fakeCluster)
+		performed, skipped, failed int
+		receipt                    pipeline.NodeTransitionType
+		reason                     string
+		launched                   []string
+	}{
+		{"launched", func(*fakeCluster) {}, 1, 0, 0, pipeline.NodeTransitionPhaseStarted, "started snst", []string{"n1", "n2"}},
+		{"partial", func(f *fakeCluster) { f.blockedHosts = map[string]bool{"n2": true} }, 1, 0, 0, pipeline.NodeTransitionPhaseStarted, "started snst", []string{"n1"}},
+		{"refused", func(f *fakeCluster) { f.refuseLaunches = true }, 0, 1, 0, pipeline.NodeTransitionPhaseSkipped, "launch refused: gate refused", nil},
+		{"errored", func(f *fakeCluster) { f.launchErr = errBoom }, 0, 0, 1, pipeline.NodeTransitionPhaseErrored, "launch failed: launch snst (st/snst) for group b1: boom", nil},
+		{"unknown", func(f *fakeCluster) { f.unknownHosts = map[string]bool{"n1": true} }, 0, 0, 1, pipeline.NodeTransitionPhaseStarted, "launch outcome unknown: start timed out", []string{"n1", "n2"}},
+		{"count mismatch", func(f *fakeCluster) { f.shortLaunchAnswer = true }, 0, 0, 1, pipeline.NodeTransitionPhaseStarted, "launch outcome unknown: launch call answered 0 results for 1 requests", []string{"n1", "n2"}},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cluster := newFakeCluster()
+			tc.arrange(cluster)
+			run := performLockstep(t, cluster, []PlannedAction{dispatchLaunch("snst", "b1", 1, "n1", "n2")})
+
+			execution := run.outcome.Executions[0]
+			if len(execution.Performed) != tc.performed || len(execution.Skipped) != tc.skipped || (execution.Failed != nil) != (tc.failed > 0) {
+				t.Errorf("performed = %d skipped = %d failed = %+v, want %d/%d/%d", len(execution.Performed), len(execution.Skipped), execution.Failed, tc.performed, tc.skipped, tc.failed)
+			}
+			receipt := recordWith(cluster.recorded, tc.receipt)
+			if receipt == nil || receipt.Reason != tc.reason || receipt.NextPhase != pipeline.PhaseSNST {
+				t.Fatalf("recorded = %+v, want a %s receipt %q", cluster.recorded, tc.receipt, tc.reason)
+			}
+			if !slices.Equal(run.outcome.Launched, tc.launched) {
+				t.Errorf("launched = %v, want %v", run.outcome.Launched, tc.launched)
+			}
+		})
+	}
+}
+
+// a suite's error no longer skips the suites after it, since they rode the same call
+func TestPerformBatchesFailedLaunchLeavesLaterSuitesLaunched(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	cluster.launchErr = errBoom
+	cluster.launchFailNodes = map[string]bool{"n1": true}
+	run := performLockstep(t, cluster, []PlannedAction{dispatchLaunch("smoke", "b1", 1, "n1"), dispatchLaunch("full", "b1", 1, "n2")})
+
+	execution := run.outcome.Executions[0]
+	if len(execution.Performed) != 1 || execution.Performed[0].SuiteName != "full" {
+		t.Errorf("performed = %+v, want the later suite launched", execution.Performed)
+	}
+	if execution.Failed == nil || !slices.Equal(execution.Failed.failedHostnames(), []string{"n1"}) {
+		t.Errorf("failed = %+v, want the batch failed on the errored launch's node", execution.Failed)
+	}
+	if !run.group("b1").failed {
+		t.Error("batch not marked failed, want threshold-override consumption withheld")
+	}
+}
+
+// every failed launch's nodes are named, which a joined *actionFailure would lose
+func TestPerformBatchesFailureNamesEveryFailedLaunch(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	cluster.launchErr = errBoom
+	cluster.unknownHosts = map[string]bool{"n2": true}
+	run := performLockstep(t, cluster, []PlannedAction{dispatchLaunch("smoke", "b1", 1, "n1"), dispatchLaunch("full", "b1", 1, "n2")})
+
+	failed := run.outcome.Executions[0].Failed
+	if failed == nil || !slices.Equal(failed.failedHostnames(), []string{"n1", "n2"}) {
+		t.Errorf("failed = %+v, want both the errored and the unknown launch's nodes", failed)
+	}
+}
+
+func TestPerformBatchesBatchLaunchMarksTheEffect(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	run := performLockstep(t, cluster, []PlannedAction{dispatchLaunch("snst", "b1", 1, "n1")})
+	if !run.tick.exec.takeEffected() {
+		t.Error("effected = false, want the next population read fresh after a launch call")
+	}
+}
+
+func TestPerformBatchesRefusesALaunchBatchCarryingOtherActions(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	mixed := append(moveBatch("n2", "breakfix"), dispatchLaunch("snst", "b2", 1, "n3"))
+	run := performLockstep(t, cluster, []PlannedAction{dispatchLaunch("snst", "b1", 1, "n1")}, mixed)
+
+	if len(cluster.launchCalls) != 1 || len(cluster.launchCalls[0].requests) != 1 || cluster.launchCalls[0].requests[0].Group != "b1" {
+		t.Errorf("launch calls = %+v, want only the clean batch's launch sent", cluster.launchCalls)
+	}
+	// the leading observation still lands ahead of every effect
+	refused := run.outcome.Executions[1]
+	if refused.Failed == nil || len(refused.Performed) != 1 || len(refused.Skipped) != len(mixed)-1 {
+		t.Errorf("mixed batch = %+v, want every action after its observation skipped and the batch failed", refused)
+	}
+}
+
+func TestPerformBatchesRefusesLaunchesWithDifferingStaggers(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	run := performLockstep(t, cluster,
+		[]PlannedAction{dispatchLaunch("snst", "b1", 1, "n1")},
+		[]PlannedAction{dispatchLaunch("snst", "b2", 2, "n2")},
+	)
+
+	if len(cluster.launchCalls) != 0 {
+		t.Errorf("launch calls = %+v, want none sent", cluster.launchCalls)
+	}
+	for i, execution := range run.outcome.Executions {
+		if execution.Failed == nil || len(execution.Skipped) != 1 {
+			t.Errorf("batch %d = %+v, want its launch skipped and the batch failed", i, execution)
+		}
+	}
+}
+
+// a start that may have happened holds its nodes as launched for the rest of
+// the tick, so later phases judge them in flight
+func TestExecuteTestRoundsUnknownLaunchCountsAsLaunchedThisTick(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	cluster.unknownHosts = map[string]bool{"n1": true}
+	module, spec, phase := engineFixture(t, cluster)
+	tick := retick(t, module, spec)
+
+	if _, _, err := module.executeTestRounds(nil, tick, phase, engineDiscovery("n1", "n2"), engineSelect(2, "n1", "n2")); err != nil {
+		t.Fatalf("executeTestRounds: %v", err)
+	}
+	if !tick.launchedAnywhere("n1") || !tick.launchedAnywhere("n2") {
+		t.Error("launchedAnywhere = false, want every requested node of the unknown launch")
+	}
+	unknown := 0
+	for _, metric := range cluster.metrics {
+		if metric.Name == "touchless_launches_unknown" {
+			unknown++
+		}
+	}
+	if unknown != 1 {
+		t.Errorf("touchless_launches_unknown = %d, want one per unknown launch", unknown)
+	}
+}
+
+// a tick recorded before batch launch replays its launches one at a time
+func TestPerformBatchesBeforeBatchLaunchLaunchesSerially(t *testing.T) {
+	t.Parallel()
+	cluster := newFakeCluster()
+	run := lockstepRun(t, cluster, []PlannedAction{dispatchLaunch("smoke", "b1", 1, "n1"), dispatchLaunch("full", "b1", 1, "n2")})
+	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+	env.OnGetVersion(touchlessBatchLaunchChangeID, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	env.ExecuteWorkflow(func(ctx workflow.Context) error { return run.performBatches(ctx) })
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatalf("performBatches: %v", err)
+	}
+
+	if len(cluster.launchCalls) != 0 || len(cluster.launchRequests) != 2 || len(cluster.launchTimes) != 2 {
+		t.Errorf("batch calls = %d serial launches = %d, want both launched one at a time", len(cluster.launchCalls), len(cluster.launchRequests))
 	}
 }

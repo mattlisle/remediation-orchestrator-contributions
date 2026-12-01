@@ -85,6 +85,12 @@ func (t *tickRun) runBatchActions(ctx workflow.Context, pacing *launchPacing) ([
 	if changeVersion(ctx, phaseWideRecordsChangeID) != workflow.DefaultVersion {
 		t.recordObservations(ctx, reports, errs, rest)
 	}
+	// after the observations, so a batch whose observation failed sends no launch
+	var launches []PlannedAction
+	var owners []int
+	if changeVersion(ctx, touchlessBatchLaunchChangeID) != workflow.DefaultVersion {
+		launches, owners = t.takeLaunches(reports, errs, rest)
+	}
 	for {
 		var movers []int
 		var requests []moveRequest
@@ -114,6 +120,12 @@ func (t *tickRun) runBatchActions(ctx workflow.Context, pacing *launchPacing) ([
 			moves = append(moves, move)
 			requests = append(requests, moveRequest{Hostnames: hostnamesOf(move.Nodes), ToRole: move.ToRole, Reason: move.Reason})
 		}
+		// round 1, after every batch's records and resets and before its first
+		// move: where each launch ran when launches ran one at a time
+		if len(launches) > 0 {
+			foldLaunches(exec.launchAll(ctx, t.tick.scope, launches, pacing.launched), owners, reports, errs)
+			launches = nil
+		}
 		if len(movers) == 0 {
 			return reports, errs
 		}
@@ -128,6 +140,68 @@ func (t *tickRun) runBatchActions(ctx workflow.Context, pacing *launchPacing) ([
 				continue
 			}
 			reports[i].Performed = append(reports[i].Performed, move)
+		}
+	}
+}
+
+// takeLaunches lifts every batch's launches out for the phase's one launch
+// call, answering which batch each belongs to. A batch that mixes launches
+// with other actions is refused whole, since sending its launches early would
+// run them out of the order they were planned in. Launches that disagree on
+// their stagger are refused too, because one call paces at one stagger
+func (t *tickRun) takeLaunches(reports []*runReport, errs []error, rest [][]PlannedAction) (launches []PlannedAction, owners []int) {
+	isLaunch := func(a PlannedAction) bool { return a.Kind == ActionLaunch }
+	for i := range rest {
+		if !slices.ContainsFunc(rest[i], isLaunch) {
+			continue
+		}
+		if slices.ContainsFunc(rest[i], func(a PlannedAction) bool { return !isLaunch(a) }) {
+			reports[i].Skipped = append(reports[i].Skipped, rest[i]...)
+			errs[i], rest[i] = fmt.Errorf("batch %s mixes launches with other actions; refusing a producer bug", t.batches[i].label), nil
+			continue
+		}
+		launches = append(launches, rest[i]...)
+		for range rest[i] {
+			owners = append(owners, i)
+		}
+		rest[i] = nil
+	}
+	if slices.ContainsFunc(launches, func(a PlannedAction) bool { return a.StaggerSeconds != launches[0].StaggerSeconds }) {
+		err := fmt.Errorf("phase %s launches carry differing staggers; refusing a producer bug", t.phase.Name)
+		for k, i := range owners {
+			reports[i].Skipped = append(reports[i].Skipped, launches[k])
+			errs[i] = err
+		}
+		return nil, nil
+	}
+	return launches, owners
+}
+
+// foldLaunches books each launch to its own batch: a start performed, a
+// refusal skipped, and an error or a start that may have happened failed. A
+// batch's error stays plain, so its failure names every failed launch's nodes
+func foldLaunches(launches []launchReport, owners []int, reports []*runReport, errs []error) {
+	failed := make([]int, len(reports))
+	for k, launch := range launches {
+		report := reports[owners[k]]
+		report.Launches = append(report.Launches, launch)
+		switch {
+		case launch.Failure != nil:
+			report.Failed = append(report.Failed, actionFailure{action: launch.Action, cause: launch.Failure})
+			failed[owners[k]]++
+		case launch.Outcome.Unknown:
+			cause := launchFailure(launch.Action, fmt.Errorf("outcome unknown: %s", launch.Outcome.Reason))
+			report.Failed = append(report.Failed, actionFailure{action: launch.Action, cause: cause})
+			failed[owners[k]]++
+		case launch.Outcome.IsRefused:
+			report.Skipped = append(report.Skipped, launch.Action)
+		default:
+			report.Performed = append(report.Performed, launch.Action)
+		}
+	}
+	for i, n := range failed {
+		if n > 0 {
+			errs[i] = fmt.Errorf("%d launches failed or may have started", n)
 		}
 	}
 }
@@ -270,6 +344,9 @@ func (t *tickRun) collectExecutions(reports []*runReport, runErrs []error) []pen
 		pending[i] = pendingReceipts{execution: execution, receipts: receipts, receiptErr: receiptErr}
 		for _, launch := range report.Launches {
 			t.outcome.Launched = append(t.outcome.Launched, launch.Outcome.Launched...)
+			if launch.Outcome.Unknown {
+				t.unknownLaunchCount++
+			}
 			if !launch.Outcome.IsRefused {
 				continue
 			}
@@ -531,6 +608,11 @@ func (t *tickRun) observeTickMetrics(ctx workflow.Context) {
 	// launch, not per member group its raise fans out to
 	for i := 0; i < t.refusedLaunchCount; i++ {
 		increment("touchless_launches_refused", phaseLabel)
+	}
+	// a start that may have happened is neither performed nor refused, so
+	// only this counter shows how often a phase launched blind
+	for i := 0; i < t.unknownLaunchCount; i++ {
+		increment("touchless_launches_unknown", phaseLabel)
 	}
 	// node movement at the phase boundary: Increment always adds exactly
 	// one and takes no count, so one node's transition needs its own call;

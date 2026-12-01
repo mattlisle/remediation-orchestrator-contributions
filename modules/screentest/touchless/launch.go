@@ -299,10 +299,10 @@ func testNeedsRun(test suite, statuses map[string]nodeTestStatus, cohort []NodeR
 // receipts. Receipts are dispatch bookkeeping, never test evidence: a
 // refusal means the gate answered no — not run by decision, the projection's
 // SKIPPED — a failure means the attempt broke before any answer, ERRORED,
-// and a launch marks its launched subset in progress. Every shape
-// re-evaluates next tick, so next step stays the phase; a report that is
-// none of the three is a producer bug, because receipting it as any would
-// lie
+// a launch marks its launched subset in progress, and a start that may have
+// happened marks every requested node in progress. Every shape re-evaluates
+// next tick, so next step stays the phase; a report that is none of these is
+// a producer bug, because receipting it as any would lie
 func planLaunchReceipts(launches []launchReport) ([]PlannedAction, error) {
 	receipts := make([]PlannedAction, 0, len(launches))
 	for _, launch := range launches {
@@ -332,6 +332,16 @@ func planLaunchReceipts(launches []launchReport) ([]PlannedAction, error) {
 			record := newRecordAction(launch.Action.Phase, nodes,
 				pipeline.NodeTransitionPhaseSkipped, pipeline.PhaseStatusSkipped, pipeline.ReasonCodeNone,
 				"launch refused: "+launch.Outcome.Reason)
+			record.NextPhase = launch.Action.Phase
+			receipts = append(receipts, record)
+		case launch.Outcome.Unknown:
+			// checked before the launched arm, whose plain "started" would hide
+			// that nobody knows whether the test began. Not ERRORED: a test that
+			// did start would keep that wrong receipt for its whole run, while a
+			// wrong start receipt clears when the next tick relaunches
+			record := newRecordAction(launch.Action.Phase, launch.Action.Nodes,
+				pipeline.NodeTransitionPhaseStarted, pipeline.PhaseStatusInProgress, pipeline.ReasonCodeNone,
+				"launch outcome unknown: "+launch.Outcome.Reason)
 			record.NextPhase = launch.Action.Phase
 			receipts = append(receipts, record)
 		case len(launch.Outcome.Launched) > 0:

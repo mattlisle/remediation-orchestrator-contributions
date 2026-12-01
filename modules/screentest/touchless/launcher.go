@@ -7,6 +7,7 @@
 package touchless
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -145,27 +146,117 @@ func (l *screentestLauncher) Launch(ctx workflow.Context, scope pipeline.Resolve
 		return nil, fmt.Errorf("launch %s/%s on %d nodes: %w", req.TestScriptName, req.TestWorkflowName, len(hostnames), err)
 	}
 	if !launched {
-		accepted := make(map[string]bool, len(launchable))
-		for _, hostname := range launchable {
-			accepted[hostname] = true
-		}
-		blocked := make([]string, 0)
-		for _, hostname := range hostnames {
-			if !accepted[hostname] {
-				blocked = append(blocked, hostname)
-			}
-		}
-		// the gate is the test's own registered can_launch — this wrapper
-		// cannot know its semantics, so it claims no reason code; the text
-		// names the blocked nodes and a code-aware layer can say more later
-		return &LaunchOutcome{
-			IsRefused: true,
-			Blocked:   blocked,
-			Reason: fmt.Sprintf("%d of %d nodes are not launchable (%s)",
-				len(blocked), len(hostnames), strings.Join(blocked, ",")),
-		}, nil
+		outcome := refusedOutcome(hostnames, launchable)
+		return &outcome, nil
 	}
 	return &LaunchOutcome{WorkflowID: workflowID, Launched: launchable}, nil
+}
+
+// refusedOutcome names the requested nodes the gate left out of accepted
+func refusedOutcome(hostnames, accepted []string) LaunchOutcome {
+	acceptedSet := make(map[string]bool, len(accepted))
+	for _, hostname := range accepted {
+		acceptedSet[hostname] = true
+	}
+	blocked := make([]string, 0)
+	for _, hostname := range hostnames {
+		if !acceptedSet[hostname] {
+			blocked = append(blocked, hostname)
+		}
+	}
+	// the gate is the test's own registered can_launch — this wrapper
+	// cannot know its semantics, so it claims no reason code; the text
+	// names the blocked nodes and a code-aware layer can say more later
+	return LaunchOutcome{
+		IsRefused: true,
+		Blocked:   blocked,
+		Reason: fmt.Sprintf("%d of %d nodes are not launchable (%s)",
+			len(blocked), len(hostnames), strings.Join(blocked, ",")),
+	}
+}
+
+// LaunchAll sends the launches as one batch call. A request this wrapper
+// refuses is answered with its error and never sent. Every run's workflow ID
+// names the pipeline, so two pipelines launching one test stay apart
+func (l *screentestLauncher) LaunchAll(ctx workflow.Context, scope pipeline.ResolvedScope, reqs []LaunchRequest, staggerSeconds int, startedEarlier bool) []LaunchAnswer {
+	answers := make([]LaunchAnswer, len(reqs))
+	// a replay must see the parallelism the original run dispatched with, not the worker's current config
+	var maxParallel int
+	if err := workflow.SideEffect(ctx, func(ctx workflow.Context) interface{} {
+		return l.maxParallel
+	}).Get(&maxParallel); err != nil {
+		for i := range answers {
+			answers[i].Err = fmt.Errorf("read launch parallelism: %w", err)
+		}
+		return answers
+	}
+	call := pipeline.LaunchScreenTestsCall{StaggerSeconds: staggerSeconds, StartedEarlier: startedEarlier, DispatchSender: dispatchSenderTouchless}
+	var sent []int
+	for i, req := range reqs {
+		if err := validateLaunchRequest(req); err != nil {
+			answers[i].Err = err
+			continue
+		}
+		if _, ok := l.resolved[testIdentity{scriptName: req.TestScriptName, workflowName: req.TestWorkflowName}]; !ok {
+			answers[i].Err = fmt.Errorf("launch of %s/%s for phase %s was never resolved this tick; refusing a producer bug", req.TestScriptName, req.TestWorkflowName, req.Phase)
+			continue
+		}
+		request := pipeline.LaunchScreenTestRequest{
+			Group: req.Group, Phase: req.Phase,
+			ScriptName: req.TestScriptName, WorkflowName: req.TestWorkflowName,
+			Hostnames: hostnamesOf(req.Nodes), MinLaunchable: req.MinLaunchable,
+			Tags: l.runTags(scope, req), MaxParallelTests: maxParallel,
+			WorkflowIDPipelineName: scope.RunSelectionTag(),
+		}
+		if len(req.Invocations) > 0 {
+			l.dispatchLaunchSequence++
+			request.PhaseName = req.SuiteName
+			request.Dispatch = &pipeline.LaunchScreenTestDispatch{
+				LaunchSequence:    l.dispatchLaunchSequence,
+				DatacenterNodeIDs: idsOf(req.Nodes),
+				InvocationsKey:    req.SuiteName,
+			}
+			if call.DispatchInvocations == nil {
+				call.DispatchInvocations = map[string][]sharedresultstore.DispatchInvocation{}
+			}
+			call.DispatchInvocations[req.SuiteName] = dispatchInvocations(req.Invocations)
+		}
+		call.Requests = append(call.Requests, request)
+		sent = append(sent, i)
+	}
+	if len(sent) == 0 {
+		return answers
+	}
+	results := l.screentest.LaunchScreenTests(ctx, call)
+	for k, i := range sent {
+		if len(results) != len(sent) {
+			answers[i].Outcome = unknownOutcome(hostnamesOf(reqs[i].Nodes), fmt.Sprintf("launch call answered %d results for %d requests", len(results), len(sent)))
+			continue
+		}
+		answers[i] = launchAnswerOf(call.Requests[k].Hostnames, results[k])
+	}
+	return answers
+}
+
+// launchAnswerOf reads one batch result. Accepted is left out when the gate
+// took every node, and a kind this engine does not know may have started
+func launchAnswerOf(hostnames []string, result pipeline.LaunchScreenTestResult) LaunchAnswer {
+	switch result.Kind {
+	case pipeline.LaunchScreenTestLaunched, pipeline.LaunchScreenTestPartial:
+		launched := hostnames
+		if result.Accepted != nil {
+			launched = result.Accepted
+		}
+		return LaunchAnswer{Outcome: LaunchOutcome{WorkflowID: result.WorkflowID, Launched: launched}}
+	case pipeline.LaunchScreenTestRefused:
+		return LaunchAnswer{Outcome: refusedOutcome(hostnames, result.Accepted)}
+	case pipeline.LaunchScreenTestErrored:
+		return LaunchAnswer{Err: errors.New(result.Error)}
+	case pipeline.LaunchScreenTestUnknown:
+		return LaunchAnswer{Outcome: unknownOutcome(hostnames, result.Error)}
+	default:
+		return LaunchAnswer{Outcome: unknownOutcome(hostnames, fmt.Sprintf("launch answered unrecognized result kind %q", result.Kind))}
+	}
 }
 
 // validateLaunchRequest catches the producer bugs a real dispatch must never
