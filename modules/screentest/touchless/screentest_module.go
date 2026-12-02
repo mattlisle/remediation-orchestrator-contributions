@@ -62,6 +62,9 @@ type screentestModule interface {
 	// It builds arguments only after can_launch chooses the exact node subset,
 	// so request arguments cannot target refused nodes. An empty workflow ID
 	// pipeline name preserves existing naming.
+	//
+	// TODO: delete with the touchless_batch_launch version gate once no
+	// history recorded before it is retained
 	LaunchScreenTest(ctx workflow.Context, args ScreenTestLaunchArgs) (launched bool, workflowID string, launchable []string, err error)
 
 	// LaunchScreenTests gates and starts a phase's tests from one activity per

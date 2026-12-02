@@ -88,6 +88,9 @@ func (t *tickRun) runBatchActions(ctx workflow.Context, pacing *launchPacing) ([
 	// after the observations, so a batch whose observation failed sends no launch
 	var launches []PlannedAction
 	var owners []int
+	// TODO: delete the serial launch path with this version gate once no
+	// history recorded before it is retained: the seam's LaunchScreenTest, the
+	// launcher's per-launch Launch and its callers in the action loop
 	if changeVersion(ctx, touchlessBatchLaunchChangeID) != workflow.DefaultVersion {
 		launches, owners = t.takeLaunches(reports, errs, rest)
 	}
