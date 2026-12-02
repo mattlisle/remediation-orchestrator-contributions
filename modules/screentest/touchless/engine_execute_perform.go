@@ -126,7 +126,7 @@ func (t *tickRun) runBatchActions(ctx workflow.Context, pacing *launchPacing) ([
 		// round 1, after every batch's records and resets and before its first
 		// move: where each launch ran when launches ran one at a time
 		if len(launches) > 0 {
-			foldLaunches(exec.launchAll(ctx, t.tick.scope, launches, pacing.launched), owners, reports, errs)
+			exec.launchAll(ctx, t.tick.scope, launches, owners, reports, errs, pacing.launched)
 			launches = nil
 		}
 		if len(movers) == 0 {
@@ -178,35 +178,6 @@ func (t *tickRun) takeLaunches(reports []*runReport, errs []error, rest [][]Plan
 		return nil, nil
 	}
 	return launches, owners
-}
-
-// foldLaunches books each launch to its own batch: a start performed, a
-// refusal skipped, and an error or a start that may have happened failed. A
-// batch's error stays plain, so its failure names every failed launch's nodes
-func foldLaunches(launches []launchReport, owners []int, reports []*runReport, errs []error) {
-	failed := make([]int, len(reports))
-	for k, launch := range launches {
-		report := reports[owners[k]]
-		report.Launches = append(report.Launches, launch)
-		switch {
-		case launch.Failure != nil:
-			report.Failed = append(report.Failed, actionFailure{action: launch.Action, cause: launch.Failure})
-			failed[owners[k]]++
-		case launch.Outcome.Unknown:
-			cause := launchFailure(launch.Action, fmt.Errorf("outcome unknown: %s", launch.Outcome.Reason))
-			report.Failed = append(report.Failed, actionFailure{action: launch.Action, cause: cause})
-			failed[owners[k]]++
-		case launch.Outcome.IsRefused:
-			report.Skipped = append(report.Skipped, launch.Action)
-		default:
-			report.Performed = append(report.Performed, launch.Action)
-		}
-	}
-	for i, n := range failed {
-		if n > 0 {
-			errs[i] = fmt.Errorf("%d launches failed or may have started", n)
-		}
-	}
 }
 
 // recordObservations writes every batch's leading records, the ones planned

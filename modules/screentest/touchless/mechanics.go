@@ -733,28 +733,60 @@ func (e *executor) moveGroups(ctx workflow.Context, requests []moveRequest) []mo
 }
 
 // launchAll is the one batch launch path, so the effect mark has one writer.
-// It answers one report per action, in order. An answer that cannot be paired
-// with its requests may still have started any of them, so each reads unknown
-func (e *executor) launchAll(ctx workflow.Context, scope pipeline.ResolvedScope, actions []PlannedAction, startedEarlier bool) []launchReport {
+// It books each action's report to the batch owners names for it. An answer
+// that cannot be paired with its requests may still have started any of them,
+// so each reads unknown
+func (e *executor) launchAll(ctx workflow.Context, scope pipeline.ResolvedScope, actions []PlannedAction, owners []int, reports []*runReport, errs []error, startedEarlier bool) {
 	e.effected = true
 	requests := make([]LaunchRequest, len(actions))
 	for i, action := range actions {
 		requests[i] = launchRequestOf(action)
 	}
 	answers := e.deps.ScreenTest.LaunchAll(ctx, scope, requests, actions[0].StaggerSeconds, startedEarlier)
-	reports := make([]launchReport, len(actions))
+	launches := make([]launchReport, len(actions))
 	for i, action := range actions {
-		reports[i].Action = action
+		launches[i].Action = action
 		switch {
 		case len(answers) != len(actions):
-			reports[i].Outcome = unknownOutcome(hostnamesOf(action.Nodes), fmt.Sprintf("launch call answered %d results for %d requests", len(answers), len(actions)))
+			launches[i].Outcome = unknownOutcome(hostnamesOf(action.Nodes), fmt.Sprintf("launch call answered %d results for %d requests", len(answers), len(actions)))
 		case answers[i].Err != nil:
-			reports[i].Failure = launchFailure(action, answers[i].Err)
+			launches[i].Failure = launchFailure(action, answers[i].Err)
 		default:
-			reports[i].Outcome = answers[i].Outcome
+			launches[i].Outcome = answers[i].Outcome
 		}
 	}
-	return reports
+	bookLaunches(launches, owners, reports, errs)
+}
+
+// bookLaunches books each launch to its own batch: a start performed, a
+// refusal skipped, and an error or a start that may have happened failed. A
+// batch's error stays plain, so its failure names every failed launch's nodes.
+// It stays apart from run's per-launch booking: there a failure stops the
+// batch and is its error, and the per-launch call never answers unknown
+func bookLaunches(launches []launchReport, owners []int, reports []*runReport, errs []error) {
+	failed := make([]int, len(reports))
+	for k, launch := range launches {
+		report := reports[owners[k]]
+		report.Launches = append(report.Launches, launch)
+		switch {
+		case launch.Failure != nil:
+			report.Failed = append(report.Failed, actionFailure{action: launch.Action, cause: launch.Failure})
+			failed[owners[k]]++
+		case launch.Outcome.Unknown:
+			cause := launchFailure(launch.Action, fmt.Errorf("outcome unknown: %s", launch.Outcome.Reason))
+			report.Failed = append(report.Failed, actionFailure{action: launch.Action, cause: cause})
+			failed[owners[k]]++
+		case launch.Outcome.IsRefused:
+			report.Skipped = append(report.Skipped, launch.Action)
+		default:
+			report.Performed = append(report.Performed, launch.Action)
+		}
+	}
+	for i, n := range failed {
+		if n > 0 {
+			errs[i] = fmt.Errorf("%d launches failed or may have started", n)
+		}
+	}
 }
 
 // unknownOutcome names every requested node as launched, since any of them
